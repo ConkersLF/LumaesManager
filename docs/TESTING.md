@@ -1,0 +1,16 @@
+# Estrategia de pruebas
+Cada fase valida su propio alcance. La fase documental se comprueba con inventario, enlaces locales, revisión cruzada de contratos, estados y decisiones; no acredita que una aplicación funcione.
+
+| Capa | Preparación y herramienta futura | Criterio observable |
+|---|---|---|
+| Unidad | Vitest, reloj y puertos inyectables | RF-002/004/005: matriz de línea pagada, cancelada, mixta, desconocida y pausa |
+| Integración | PostgreSQL y Redis desechables con Testcontainers; Prisma real | RNF-002: caída entre commit y cola y entre envío y registro; intención única al competir workers |
+| Contrato | Fixtures sanitizados y WireMock; validar esquemas internos por adaptador | RF-001/006: cuenta, referencias, nulos, permisos inciertos, error temporal y ambiguo |
+| E2E | Playwright en móvil y escritorio, usuarios ficticios, escenario reproducible | RF-007/008/014: venta → respuesta → confirmación de revisión → cola; operador sin permiso recibe denegación |
+| Accesibilidad | Teclado, lector, contraste, zoom, temas y ancho estrecho | RNF-004: completar recorrido sin pérdida de foco ni datos ocultos |
+| Rendimiento | k6 en entorno aislado con ráfagas y cola atrasada | Medir p50/p95/p99 de callback y REST, tasa de error y tiempo de drenaje; registrar volumen, hardware y límites |
+| Operación | Restaurar backup y reiniciar worker/Redis en laboratorio | RNF-002/006: ventas y adjuntos íntegros; inciertos retenidos para revisión |
+
+F2 comprueba esquema, restricciones, health y restauración mínima. F3 valida aislamiento y escenarios de [simulación](SIMULATOR.md). F4–6 cubren recorrido prioritario y efectos simulados. F7 prueba reservas concurrentes y cancelaciones. F8 verifica desconexión y caché privada excluida. F9 usa pruebas autorizadas y revisión de políticas. F10 reúne regresión, seguridad, carga y recuperación. F11 verifica salud postdespliegue y reversión. F12 verifica autenticación y contratos en dispositivos.
+
+Faker con semilla registrada, sin importar ventas reales. Fixtures pequeñas, incluyendo cambio de fecha UTC/México y pedidos compartidos. BD/cola por corrida, sin nombres de recursos externos. Registrar versión, semilla, tiempos y evidencia saneada por fallo. No promover con fuga de datos, envío sin permiso, duplicado demostrado ni restauración fallida.

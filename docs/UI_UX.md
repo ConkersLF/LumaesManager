@@ -1,0 +1,12 @@
+# Interfaz de operación
+Idioma es-MX. El inicio responde a “¿qué venta necesita atención antes de su despacho?”. Mostrar ventas del día, pendientes de pago/instrucciones/respuesta, listas para grabado y próximas a vencer. Cada indicador abre la lista con su filtro. Ventas del día usa la zona del negocio y una definición visible del estado incluido. Cuando falte el plazo mostrar «Sin fecha de despacho».
+
+Escritorio: menú lateral, búsqueda por referencia o SKU, tablas compactas con filtros por etapa, fecha, personalización, orden por urgencia y paginación. Un panel lateral presenta venta, conversación, líneas y última revisión. En celular, navegación accesible con inicio, ventas y pendientes; detalle a pantalla completa y acciones táctiles separadas. En tablet mantener lista y detalle juntos solo con ancho suficiente.
+
+Recorrido principal: abrir «Por responder» → leer conversación → elegir partida → revisar texto, tipografía y referencia → confirmar versión → enviar a preparación. Un pedido con dos nombres mantiene dos especificaciones visibles. La vista distingue «Pago confirmado», «Esperando instrucciones» y «En grabado». Excepciones muestran quién puede resolverlas y qué evidencia falta. El botón de reenvío exige resolver primero el resultado incierto.
+
+Componentes reutilizables: filtros, tabla/lista, tarjeta de pedido, línea de tiempo, editor de revisión, aviso de error y confirmación crítica. Tokens para tamaño, tipografía, espaciado, foco y colores semánticos en modo claro/oscuro. Etiqueta e icono acompañan el color. Estados: skeleton breve en carga inicial; conservar datos al actualizar; vacío con acción contextual; error recuperable con reintento; sin conexión mostrar última actualización y suspender mutaciones sensibles.
+
+Meta WCAG 2.2 AA: navegación por teclado, orden de foco lógico, devolución de foco al cerrar diálogo, nombres accesibles, contraste comprobado en ambos temas, mensajes de error asociados al campo y anuncio moderado de cambios. Verificar con lector de pantalla, zoom y objetivos táctiles suficientes.
+
+F8: manifest, iconos y service worker limitado inicialmente a recursos públicos estáticos; push con consentimiento explícito. Evitar cachear respuestas privadas, adjuntos o tokens. F12: evaluar React Native/Expo, compartir contratos, validaciones, permisos y servicios REST; validar almacenamiento seguro y flujo de autenticación móvil por separado.
