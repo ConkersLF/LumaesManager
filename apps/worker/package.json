@@ -1,0 +1,16 @@
+{
+  "name": "@lumaes/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "bullmq": "5.81.6",
+    "@lumaes/shared": "workspace:*",
+    "@lumaes/config": "workspace:*",
+    "@lumaes/contracts": "workspace:*"
+  },
+  "devDependencies": {}
+}

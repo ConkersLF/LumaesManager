@@ -1,4 +1,6 @@
 # Arquitectura del sistema
+
+**Base ejecutable de F2.** La pantalla Next consulta readiness en el servidor. Nest/Fastify consulta PostgreSQL y BullMQ; el worker solo procesa tareas de diagnóstico. Compose publica cuatro puertos mediante un servicio TCP de acceso local. Las redes, límites y evidencia están en el [informe](FASE_2.md). Los módulos comerciales siguientes representan el diseño futuro.
 Un negocio, un modelo transaccional y tres procesos desplegables. Next.js entrega navegación y formularios. NestJS/Fastify expone REST y autentica. El worker importa los mismos casos de uso y ejecuta conciliación, reglas y trabajos BullMQ. PostgreSQL contiene el estado recuperable. Redis transporta identificadores de trabajo. El navegador solo conversa con la API para datos comerciales.
 
 ## Límites de dominio

@@ -1,4 +1,8 @@
 # Modelo conceptual y lógico inicial
+
+**Implementado en F2.** El esquema de Prisma y la migración `202611280001_foundation` son la referencia para la base ejecutable. Las trece tablas de dominio, permisos efectivos, semilla y verificación de restauración se detallan en el [informe](FASE_2.md). El catálogo usa un SKU por producto para la semilla. Variantes, outbox, intenciones de envío, adjuntos e inventario quedan para sus flujos posteriores.
+
+## Diseño de referencia de F1
 Una cuenta del canal recibe muchos pedidos. Cada partida identifica qué se vendió y puede requerir varias especificaciones si se graban nombres distintos. El paquete de mensajería puede agrupar pedidos. Una confirmación acepta una revisión concreta. Los hechos comerciales del canal, decisiones de contacto y etapas del taller tienen ciclos independientes. [Relaciones](diagrams/ARQUITECTURA.md).
 
 ## Convenciones lógicas

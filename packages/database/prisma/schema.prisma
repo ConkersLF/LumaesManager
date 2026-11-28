@@ -1,0 +1,162 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+}
+
+model Business {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ timezone String @default("America/Mexico_City")
+ currency String @default("MXN") @db.Char(3)
+ users User[]
+ accounts IntegrationAccount[]
+ products Product[]
+}
+
+model User {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ businessId String @db.Uuid
+ business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+ login String @unique
+ active Boolean @default(false)
+ roles UserRole[]
+}
+
+model Role {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ code String @unique
+ users UserRole[]
+ permissions RolePermission[]
+}
+
+model Permission {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ code String @unique
+ roles RolePermission[]
+}
+
+model IntegrationAccount {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ businessId String @db.Uuid
+ business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+ channel String
+ sellerRef String
+ orders SaleOrder[]
+ listings Listing[]
+ events IncomingEvent[]
+ operations IdempotencyRecord[]
+ @@unique([channel,sellerRef])
+ @@unique([businessId,id])
+}
+
+model Product {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ businessId String @db.Uuid
+ business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+ sku String
+ name String
+ listings Listing[]
+ @@unique([businessId,sku])
+ @@unique([businessId,id])
+}
+
+model Listing {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ businessId String @db.Uuid
+ accountId String @db.Uuid
+ productId String @db.Uuid
+ account IntegrationAccount @relation(fields: [businessId,accountId], references: [businessId,id], onDelete: Restrict)
+ product Product @relation(fields: [businessId,productId], references: [businessId,id], onDelete: Restrict)
+ externalRef String
+ personalized Boolean
+ lines OrderLine[]
+ @@unique([accountId,externalRef])
+ @@unique([accountId,id])
+}
+
+model SaleOrder {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ accountId String @db.Uuid
+ account IntegrationAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+ externalRef String
+ commercialStatus String
+ total Decimal @db.Decimal(14,2)
+ currency String @default("MXN") @db.Char(3)
+ soldAt DateTime @db.Timestamptz(3)
+ lines OrderLine[]
+ @@unique([accountId,externalRef])
+ @@unique([accountId,id])
+ @@index([accountId,soldAt])
+}
+
+model OrderLine {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ accountId String @db.Uuid
+ orderId String @db.Uuid
+ listingId String @db.Uuid
+ order SaleOrder @relation(fields: [accountId,orderId], references: [accountId,id], onDelete: Restrict)
+ listing Listing @relation(fields: [accountId,listingId], references: [accountId,id], onDelete: Restrict)
+ lineRef String
+ quantity Int
+ unitPrice Decimal @db.Decimal(14,2)
+ @@unique([orderId,lineRef])
+}
+
+model IncomingEvent {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ accountId String @db.Uuid
+ account IntegrationAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+ eventKey String?
+ topic String
+ resourceRef String
+ @@unique([accountId,eventKey])
+ @@index([accountId,resourceRef])
+}
+
+model IdempotencyRecord {
+ id String @id @default(uuid()) @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+ accountId String @db.Uuid
+ account IntegrationAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+ purpose String
+ operationKey String
+ @@unique([accountId,purpose,operationKey])
+}
+
+model UserRole {
+ userId String @db.Uuid
+ roleId String @db.Uuid
+ user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+ role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+ @@id([userId,roleId])
+}
+
+model RolePermission {
+ roleId String @db.Uuid
+ permissionId String @db.Uuid
+ role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+ permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+ @@id([roleId,permissionId])
+}

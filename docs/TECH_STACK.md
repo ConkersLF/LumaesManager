@@ -1,4 +1,13 @@
 # Selección tecnológica y compatibilidad
+
+## Versiones ejecutadas en F2
+
+Node 24.22.3, pnpm 10.34.9, TypeScript 5.9.3, Next 16.4.6, React/DOM 19.3.1, Nest 11.2.12, Fastify 5.12.8, Swagger 11.4.8, Prisma/adapter-pg 7.10.1, PostgreSQL 18.7, Redis 7.4.12, BullMQ 5.81.6, Tailwind 4.3.5, Vitest 4.1.12, ESLint 10.16.0 y Prettier 3.10.1. Lockfile con peers estrictos, imágenes base por digest. Compilación y pruebas en Linux/amd64 bajo Docker Desktop. Compose 5.6.1 y Engine 29.9.2. Las herramientas de fases posteriores siguen sin instalar. [Prisma](https://www.prisma.io/docs/orm/v7/reference/system-requirements) · [Nest](https://docs.nestjs.com/migration-guide) · [BullMQ](https://docs.bullmq.io/guide/connections) · [Vitest](https://vitest.dev/guide/)
+
+### Herramientas reservadas
+Playwright documenta Node 24 y Debian 12; el navegador y sus binarios quedarán para las pruebas de interfaz. k6 utiliza su propio runtime. Testcontainers y Faker se evaluarán con sus versiones concretas cuando se requieran creación dinámica de recursos y generación masiva de casos. En F2 el entorno Compose independiente y la semilla pequeña cubrieron esas necesidades. [Playwright](https://playwright.dev/docs/intro) · [k6](https://grafana.com/docs/k6/latest/using-k6/modules/)
+
+## Evaluación inicial de F1
 Consulta documental del 2026-11-28. Las ramas son candidatas. La instalación reproducible, los pares exactos y los binarios nativos se validarán en F2 antes del lockfile. La sesión de Codex resuelve Node 24.22.3 y pnpm 11.25.0; Windows tiene Node 26.13.1, npm 11.20.0 y pnpm 10.34.9. Comprobar ruta y versión en cada proceso.
 
 | Uso | Versión o criterio propuesto | Evidencia, dependencia y decisión |

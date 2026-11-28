@@ -1,4 +1,6 @@
 # Entorno y procedimiento
+
+Para F2 operar desde PowerShell en la raíz, con `./scripts/manage.ps1` y las acciones del [manual](FASE_2.md). El contenedor construye con Node 24 y pnpm fijados; Windows conserva su runtime. Los cambios de código se incorporan al ejecutar `start` nuevamente.
 Raíz única D:\Desarrollo\LumaesManager. Windows y WSL 2 para Docker Desktop; producción Linux. Rutas relativas, nombres de archivo con capitalización consistente, UTF-8, configuración por ambiente validada al inicio y scripts independientes de sintaxis exclusiva de Windows.
 
 Inventario leído el 2026-11-28: Node del host 26.13.1, paquete npm 11.20.0, paquete pnpm 10.34.9. En PATH de Codex se resuelven Node 24.22.3 y pnpm 11.25.0; npm.cmd del host no estaba en ese PATH. Engine 29.9.2, Compose 5.6.1, distribución docker-desktop en WSL 2, VS Code 1.145.0 x64, Codex CLI 0.171.0-alpha.13.2. Bruno 4.4.0 y Antigravity declarados por el propietario. pgadmin visible como contenedor activo. No se requiere iniciar herramientas gráficas.
@@ -10,7 +12,10 @@ TS estricto, nombres descriptivos, dependencias dirigidas y sin any injustificad
 
 Gestión futura: un lockfile pnpm común, gestor y runtime fijados al aprobar matriz, revisar engines, peers, binarios nativos y avisos de seguridad, instalación congelada reproducible. Ninguna instalación o scaffolding en F1.
 
-## Recuperación provisional
+## Flujo local con Git
+Revisar git status al iniciar y git diff al entregar. Resumir los archivos modificados y las validaciones para que el propietario revise el cambio. Solo el propietario sube los cambios a GitHub.
+
+## Respaldo selectivo de trabajo local
 Antes de una edición importante identificar los archivos concretos afectados. Propuesta: bajo backups/AAAA-MM-DD_HHMM_Fn/ guardar solo su versión previa con rutas relativas y manifiesto de tamaño, SHA-256 y motivo. Incluir configuración saneada y ejemplos sin secretos. Excluir la carpeta backups, dependencias, builds, cachés, temporales, credenciales, datos reales y volúmenes. No copiar recursivamente el proyecto. Para probar, reconstruir solo la selección en carpeta temporal de verificación dentro de la raíz, comparar hashes, leer contenido y registrar resultado. Antes de restaurar sobre un archivo actual, preservar su versión y mostrar diferencias. Sin borrado de respaldos ni copias externas sin permiso. Una copia en el mismo disco no protege de perder la unidad ni sustituye historial, ramas y revisión de Git.
 
-Servicios ajenos protegidos: jboss81, cloudflared, guacamole, postgres_waiter, guacamole-db, guacd, pgadmin y postgres18. Prohibido detenerlos, compartir sus redes/volúmenes, limpiar Docker globalmente, mover almacenamiento, modificar túneles o tocar rem.lumaes.store. Sin Git/GitHub, VPS, otra distribución, DBeaver ni herramientas globales.
+Servicios ajenos protegidos: jboss81, cloudflared, guacamole, postgres_waiter, guacamole-db, guacd, pgadmin y postgres18. Prohibido detenerlos, compartir sus redes/volúmenes, limpiar Docker globalmente, mover almacenamiento, modificar túneles o tocar rem.lumaes.store. Sin VPS, otra distribución, DBeaver ni herramientas globales.

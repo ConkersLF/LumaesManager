@@ -1,4 +1,6 @@
 # Seguridad desde el diseño
+
+**Aplicación local en F2.** La API técnica está disponible en loopback, sin login comercial. Solo acepta tareas sintéticas y ML_MODE=disabled. Web, API, worker y datos usan una red interna; el acceso desde Windows pasa por un proceso TCP con cuatro destinos fijos. Contraseñas aleatorias por ambiente en archivos ignorados. La cuenta de aplicación tiene DML sobre tablas de dominio; el rol de migración posee el esquema. Los dumps locales de datos ficticios se excluyen de Git. El plan de autenticación y cifrado de respaldos de producción continúa vigente.
 Uso inicial exclusivo del propietario, con permisos extensibles y sin registro público. Fronteras: navegador → API, webhook público → receptor, worker → proveedor y servicios privados → almacenamiento. Separar identidad del operador y credenciales del canal.
 
 | Superficie | Control propuesto | Verificación futura |

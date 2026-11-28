@@ -1,0 +1,147 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  Body,
+  Catch,
+  Controller,
+  Get,
+  HttpException,
+  Injectable,
+  Module,
+  NotFoundException,
+  OnApplicationShutdown,
+  Param,
+  Post,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import {
+  FastifyAdapter,
+  type NestFastifyApplication,
+} from '@nestjs/platform-fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Queue } from 'bullmq';
+import { databaseUrl, readConfig } from '@lumaes/config';
+import { openDatabase } from '@lumaes/database';
+import { queueName, type Probe, type Readiness } from '@lumaes/contracts';
+import { log } from '@lumaes/shared';
+
+@Injectable()
+class Dependencies implements OnApplicationShutdown {
+  readonly config = readConfig();
+  readonly db = openDatabase(databaseUrl());
+  readonly queue = new Queue<Probe>(queueName, {
+    connection: {
+      ...this.config.redis,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      commandTimeout: 2000,
+      connectTimeout: 2000,
+    },
+  });
+  constructor() {
+    this.queue.on('error', () => log.warn('Cola de diagnóstico desconectada'));
+  }
+  async onApplicationShutdown() {
+    await Promise.all([this.queue.close(), this.db.$disconnect()]);
+  }
+}
+
+@Controller()
+class Diagnostics {
+  constructor(private readonly services: Dependencies) {}
+  @Get('health/live') live() {
+    return { status: 'live' };
+  }
+  @Get('health/ready') async ready(): Promise<Readiness> {
+    try {
+      await Promise.all([
+        this.services.db.$queryRaw`SELECT 1`,
+        this.services.queue.getWaitingCount(),
+      ]);
+    } catch {
+      throw new ServiceUnavailableException();
+    }
+    return {
+      status: 'ready',
+      environment: this.services.config.environment,
+      version: this.services.config.version,
+    };
+  }
+  @Post('diagnostics/jobs') async enqueue(@Body() body: unknown) {
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('mode' in body) ||
+      Object.keys(body).length !== 1 ||
+      (body.mode !== 'ok' && body.mode !== 'retry' && body.mode !== 'fail')
+    )
+      throw new BadRequestException();
+    const job = await this.services.queue.add(
+      'probe',
+      { mode: body.mode },
+      {
+        attempts: 3,
+        backoff: { type: 'fixed', delay: 500 },
+        removeOnComplete: 100,
+        removeOnFail: 100,
+      },
+    );
+    return { id: job.id };
+  }
+  @Get('diagnostics/jobs/:id') async job(@Param('id') id: string) {
+    if (!/^\d{1,18}$/.test(id)) throw new BadRequestException();
+    const job = await this.services.queue.getJob(id);
+    if (!job) throw new NotFoundException();
+    return { id, state: await job.getState(), attempts: job.attemptsMade };
+  }
+}
+@Catch()
+class Errors implements ExceptionFilter {
+  catch(error: unknown, host: ArgumentsHost) {
+    const context = host.switchToHttp();
+    const request = context.getRequest<FastifyRequest>();
+    const status = error instanceof HttpException ? error.getStatus() : 500;
+    log.warn({ status, requestId: request.id }, 'Solicitud rechazada');
+    context
+      .getResponse<FastifyReply>()
+      .status(status)
+      .send({ statusCode: status, requestId: request.id });
+  }
+}
+@Module({ controllers: [Diagnostics], providers: [Dependencies] })
+class ApiModule {}
+async function start() {
+  const adapter = new FastifyAdapter({
+    bodyLimit: 4096,
+    genReqId: () => randomUUID(),
+    logger: { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+  });
+  adapter.getInstance().addHook('onRequest', async (req, reply) => {
+    reply.header('x-request-id', req.id);
+  });
+  const app = await NestFactory.create<NestFastifyApplication>(
+    ApiModule,
+    adapter,
+    { logger: false },
+  );
+  app.enableCors({
+    origin: ['http://localhost:3000', 'http://127.0.0.1:3000'],
+    methods: ['GET', 'POST'],
+  });
+  app.useGlobalFilters(new Errors());
+  app.enableShutdownHooks();
+  const doc = new DocumentBuilder()
+    .setTitle('Lumaes Manager · Diagnóstico')
+    .setVersion('0.1.0')
+    .build();
+  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, doc));
+  await app.listen(3001, '0.0.0.0');
+}
+void start().catch(() => {
+  log.fatal('Inicio de API fallido');
+  process.exitCode = 1;
+});

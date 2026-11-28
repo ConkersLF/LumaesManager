@@ -1,4 +1,6 @@
 # Topología y recuperación previstas
+
+La topología local ejecutable de F2 está en [operación](FASE_2.md). El puerto 8085 permanece reservado para F3. Los ambientes de staging y producción descritos aquí son futuros.
 | Ambiente | Datos, canal y acceso |
 |---|---|
 | Development | Compose lumaes-manager en Windows/WSL 2, datos ficticios y WireMock. Loopback opcional 3000 web, 3001 API, 5434 PostgreSQL, 6380 Redis, 8085 WireMock. Worker privado |

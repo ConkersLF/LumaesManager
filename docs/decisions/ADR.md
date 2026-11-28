@@ -1,5 +1,9 @@
 # Registro de decisiones arquitectónicas
 
+## Aplicación de ADR-003, ADR-005, ADR-006 y ADR-008 en F2
+
+Node 24 aislado en una imagen fijada por digest, PostgreSQL dedicado con dos roles, Redis AOF/noeviction y Compose con DNS interno. En este Docker Desktop, publicar directamente desde una red interna produjo bindings vacíos. Un sexto proceso TCP publica solo en loopback, con destinos fijos y sin credenciales. Alternativa descartada: conectar los servicios de negocio a una red con salida. Coste: mantener un contenedor local adicional. Reconsiderar cuando el motor publique loopback en red interna con aislamiento demostrado.
+
 Cada registro se evalúa por separado. Fecha común de redacción: 2026-11-28.
 
 ## ADR-001 · Monolito modular
@@ -185,6 +189,8 @@ Fecha: 2026-11-28. Estado: propuesta técnica, pendiente de aprobación del prop
 | Reconsiderar cuando | Escala, múltiples hosts o requisitos de durabilidad. |
 
 ## ADR-014 · Ausencia temporal de Git
+
+**Actualización tras el commit e75f3eb.** El propietario dio por concluida la exclusión temporal. Git se utiliza localmente y el propietario se encarga de cada push a GitHub. El registro siguiente conserva la decisión inicial.
 
 Fecha: 2026-11-28. Estado: restricción vigente del propietario; procedimiento de respaldo propuesto.
 

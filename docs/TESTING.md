@@ -1,4 +1,6 @@
 # Estrategia de pruebas
+
+Para F2 usar `./scripts/manage.ps1 start -Environment testing` y `./scripts/manage.ps1 test -Environment testing`. Esto crea un proyecto Compose separado, credenciales propias y volúmenes independientes. La [evidencia de ejecución](FASE_2.md) incluye fallos iniciales y las pruebas de recuperación.
 Cada fase valida su propio alcance. La fase documental se comprueba con inventario, enlaces locales, revisión cruzada de contratos, estados y decisiones; no acredita que una aplicación funcione.
 
 | Capa | Preparación y herramienta futura | Criterio observable |

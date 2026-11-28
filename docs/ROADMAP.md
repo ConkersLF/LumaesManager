@@ -19,11 +19,11 @@ Cada fila requiere evidencia de aceptación y registro de cierre en estado, hand
 
 MVP de producto: F2–6 demuestran el circuito de instrucciones en simulación. F7–8 amplían operación sin ser dependencias funcionales del adaptador de F9. Si se quiere adelantar el piloto real, solicitar reordenación expresa y mantener las puertas de seguridad y despliegue.
 
-## Propuesta de ejecución de fase 2 (pendiente de autorización)
+## Alcance de fase 2 autorizado y ejecutado
 1. Cerrar runtime, gestor y matriz ORM/driver/PostgreSQL; revisar ADR y respaldo selectivo. Elegir Node 24 aislado o combinación con soporte expreso de 26. Entregar registro de versiones y decisión.
 2. Inventariar contenedores, redes, volúmenes y puertos antes de iniciar. Ante colisión, detener la preparación del recurso conflictivo y proponer puerto nuevo. Definir Compose lumaes-manager, red privada, loopback opcional y volúmenes propios.
 3. Crear workspace mínimo de configuración/persistencia, lockfile y variables validadas con ejemplos ficticios. Levantar solo PostgreSQL y Redis del proyecto después de revisar configuración efectiva. Health checks, usuario de aplicación de mínimo privilegio y rol de migración separado.
 4. Modelar subconjunto MVP de cuenta, identidad, venta, líneas, referencias, eventos, outbox e intención. Aplicar migración a BD nueva y aislada; verificar FK entre cuentas, unicidad ante concurrencia, importes exactos y fechas. Registrar ampliaciones diferidas.
 5. Probar instalación reproducible, reinicio y persistencia, reconstrucción desde migración limpia y restauración de copia sintética a destino temporal distinto. Comparar inventario ajeno antes/después. Registrar evidencias y actualizar transferencia.
 
-Entregables de salida: configuración reproducible, matriz validada, migración inicial y evidencia saneada de aislamiento, integridad y restauración. Fuera de esta propuesta: ventas reales, endpoints comerciales, pantallas, laboratorio completo y automatización de mensajes.
+Entregables de salida: configuración reproducible, matriz validada, migración inicial y evidencia saneada de aislamiento, integridad y restauración. Fuera de esta propuesta: ventas reales, endpoints comerciales, pantallas comerciales, laboratorio completo y automatización de mensajes.
