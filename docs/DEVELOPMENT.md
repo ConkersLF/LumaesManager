@@ -1,5 +1,10 @@
 # Entorno y procedimiento
 
+## Actualización vigente · Fase 3
+
+El script multiplataforma `node scripts/simulator.mjs` (también `pnpm sim`) controla el laboratorio. Usar --testing antes de la acción para aislar volúmenes y credenciales. [Instrucciones](SIMULATION_SCENARIOS.md).
+
+
 Para F2 operar desde PowerShell en la raíz, con `./scripts/manage.ps1` y las acciones del [manual](FASE_2.md). El contenedor construye con Node 24 y pnpm fijados; Windows conserva su runtime. Los cambios de código se incorporan al ejecutar `start` nuevamente.
 Raíz única D:\Desarrollo\LumaesManager. Windows y WSL 2 para Docker Desktop; producción Linux. Rutas relativas, nombres de archivo con capitalización consistente, UTF-8, configuración por ambiente validada al inicio y scripts independientes de sintaxis exclusiva de Windows.
 

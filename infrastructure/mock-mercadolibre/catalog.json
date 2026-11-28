@@ -1,0 +1,543 @@
+[
+  {
+    "id": "A",
+    "name": "Lapicero individual",
+    "category": "personalización",
+    "lines": [
+      [
+        1,
+        1
+      ]
+    ],
+    "messages": [
+      "Grabar Alba, tipografía Sol."
+    ]
+  },
+  {
+    "id": "B",
+    "name": "Dos nombres",
+    "category": "personalización",
+    "lines": [
+      [
+        1,
+        2
+      ]
+    ],
+    "messages": [
+      "Alba y Bruno, uno por lapicero, fuente Sol."
+    ]
+  },
+  {
+    "id": "B10",
+    "name": "Diez nombres",
+    "category": "personalización",
+    "lines": [
+      [
+        1,
+        10
+      ]
+    ],
+    "messages": [
+      "Alba, Bruno, Cira, Dani, Eva, Fede, Gala, Hugo, Iris, Juan. Misma fuente Sol."
+    ]
+  },
+  {
+    "id": "C",
+    "name": "Destapadores para evento",
+    "category": "personalización",
+    "lines": [
+      [
+        2,
+        50
+      ]
+    ],
+    "messages": [
+      "Mila y Teo, 10/06/2027, iconos de hojas; repetir el diseño en 50 piezas."
+    ]
+  },
+  {
+    "id": "D",
+    "name": "USB y caja",
+    "category": "personalización",
+    "lines": [
+      [
+        3,
+        1
+      ]
+    ],
+    "messages": [
+      "USB: Alba. Caja: Jardín, con hoja."
+    ]
+  },
+  {
+    "id": "E",
+    "name": "Producto estándar",
+    "category": "personalización",
+    "lines": [
+      [
+        4,
+        3
+      ]
+    ],
+    "messages": []
+  },
+  {
+    "id": "F",
+    "name": "Pedido mixto",
+    "category": "personalización",
+    "lines": [
+      [
+        1,
+        2
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        1,
+        1,
+        "oscuro"
+      ]
+    ],
+    "messages": [
+      "Dos naturales Alba y Bruno; oscuro Cira."
+    ]
+  },
+  {
+    "id": "G",
+    "name": "Instrucciones incompletas",
+    "category": "personalización",
+    "lines": [
+      [
+        1,
+        2
+      ]
+    ],
+    "messages": [
+      "Solo tengo el primer nombre: Alba."
+    ]
+  },
+  {
+    "id": "H",
+    "name": "Corrección",
+    "category": "personalización",
+    "lines": [
+      [
+        8,
+        1
+      ]
+    ],
+    "messages": [
+      "Grabar Alva.",
+      "Corrección: Alba."
+    ]
+  },
+  {
+    "id": "I",
+    "name": "Selección de diseño",
+    "category": "personalización",
+    "lines": [
+      [
+        8,
+        1
+      ]
+    ],
+    "messages": [
+      "Elijo opción 2; combinar fuente de opción 1 con icono de opción 3."
+    ]
+  },
+  {
+    "id": "J",
+    "name": "Lote en varios mensajes",
+    "category": "personalización",
+    "lines": [
+      [
+        1,
+        4
+      ]
+    ],
+    "messages": [
+      "Alba y Bruno en Sol",
+      "Cira y Dani en Luna"
+    ]
+  },
+  {
+    "id": "sale-pending",
+    "name": "pending",
+    "category": "venta",
+    "sale": "pending"
+  },
+  {
+    "id": "sale-cancelled",
+    "name": "cancelled",
+    "category": "venta",
+    "sale": "cancelled"
+  },
+  {
+    "id": "sale-pending-paid",
+    "name": "pending-paid",
+    "category": "venta",
+    "sale": "pending-paid"
+  },
+  {
+    "id": "sale-paid-cancelled",
+    "name": "paid-cancelled",
+    "category": "venta",
+    "sale": "paid-cancelled"
+  },
+  {
+    "id": "sale-missing",
+    "name": "missing",
+    "category": "venta",
+    "sale": "missing"
+  },
+  {
+    "id": "sale-incomplete",
+    "name": "incomplete",
+    "category": "venta",
+    "sale": "incomplete"
+  },
+  {
+    "id": "sale-pack",
+    "name": "pack",
+    "category": "venta",
+    "sale": "pack"
+  },
+  {
+    "id": "sale-simultaneous",
+    "name": "simultaneous",
+    "category": "venta",
+    "sale": "simultaneous"
+  },
+  {
+    "id": "chat-blocked",
+    "name": "blocked",
+    "category": "conversación",
+    "chat": "blocked"
+  },
+  {
+    "id": "chat-window",
+    "name": "window",
+    "category": "conversación",
+    "chat": "window"
+  },
+  {
+    "id": "chat-reason",
+    "name": "reason",
+    "category": "conversación",
+    "chat": "reason"
+  },
+  {
+    "id": "chat-permission",
+    "name": "permission",
+    "category": "conversación",
+    "chat": "permission"
+  },
+  {
+    "id": "chat-silence",
+    "name": "silence",
+    "category": "conversación",
+    "chat": "silence"
+  },
+  {
+    "id": "chat-prior",
+    "name": "prior",
+    "category": "conversación",
+    "chat": "prior"
+  },
+  {
+    "id": "chat-image",
+    "name": "image",
+    "category": "conversación",
+    "chat": "image"
+  },
+  {
+    "id": "chat-attachment",
+    "name": "attachment",
+    "category": "conversación",
+    "chat": "attachment"
+  },
+  {
+    "id": "chat-empty",
+    "name": "empty",
+    "category": "conversación",
+    "chat": "empty"
+  },
+  {
+    "id": "chat-closed",
+    "name": "closed",
+    "category": "conversación",
+    "chat": "closed"
+  },
+  {
+    "id": "accepted-lost",
+    "name": "accepted-lost",
+    "category": "resultado ambiguo",
+    "send": "accepted-lost"
+  },
+  {
+    "id": "not-accepted",
+    "name": "not-accepted",
+    "category": "resultado ambiguo",
+    "send": "not-accepted"
+  },
+  {
+    "id": "event-duplicate",
+    "name": "duplicate",
+    "category": "notificación",
+    "event": "duplicate"
+  },
+  {
+    "id": "event-reordered",
+    "name": "reordered",
+    "category": "notificación",
+    "event": "reordered"
+  },
+  {
+    "id": "event-delayed",
+    "name": "delayed",
+    "category": "notificación",
+    "event": "delayed"
+  },
+  {
+    "id": "event-lost",
+    "name": "lost",
+    "category": "notificación",
+    "event": "lost"
+  },
+  {
+    "id": "event-incomplete",
+    "name": "incomplete",
+    "category": "notificación",
+    "event": "incomplete"
+  },
+  {
+    "id": "event-missing",
+    "name": "missing",
+    "category": "notificación",
+    "event": "missing"
+  },
+  {
+    "id": "event-parallel",
+    "name": "parallel",
+    "category": "notificación",
+    "event": "parallel"
+  },
+  {
+    "id": "event-replay",
+    "name": "replay",
+    "category": "notificación",
+    "event": "replay"
+  },
+  {
+    "id": "event-message",
+    "name": "message",
+    "category": "notificación",
+    "event": "message"
+  },
+  {
+    "id": "event-listing",
+    "name": "listing",
+    "category": "notificación",
+    "event": "listing"
+  },
+  {
+    "id": "event-shipment",
+    "name": "shipment",
+    "category": "notificación",
+    "event": "shipment"
+  },
+  {
+    "id": "ship-pending",
+    "name": "pending",
+    "category": "envío",
+    "shipping": "pending"
+  },
+  {
+    "id": "ship-ready",
+    "name": "ready",
+    "category": "envío",
+    "shipping": "ready"
+  },
+  {
+    "id": "ship-shipped",
+    "name": "shipped",
+    "category": "envío",
+    "shipping": "shipped"
+  },
+  {
+    "id": "ship-cancelled",
+    "name": "cancelled",
+    "category": "envío",
+    "shipping": "cancelled"
+  },
+  {
+    "id": "ship-near",
+    "name": "near",
+    "category": "envío",
+    "shipping": "near"
+  },
+  {
+    "id": "ship-overdue",
+    "name": "overdue",
+    "category": "envío",
+    "shipping": "overdue"
+  },
+  {
+    "id": "ship-changed",
+    "name": "changed",
+    "category": "envío",
+    "shipping": "changed"
+  },
+  {
+    "id": "ship-unavailable",
+    "name": "unavailable",
+    "category": "envío",
+    "shipping": "unavailable"
+  },
+  {
+    "id": "auth-valid",
+    "name": "valid",
+    "category": "autenticación",
+    "auth": "valid"
+  },
+  {
+    "id": "auth-expired",
+    "name": "expired",
+    "category": "autenticación",
+    "auth": "expired"
+  },
+  {
+    "id": "auth-refresh",
+    "name": "refresh",
+    "category": "autenticación",
+    "auth": "refresh"
+  },
+  {
+    "id": "auth-invalid-refresh",
+    "name": "invalid-refresh",
+    "category": "autenticación",
+    "auth": "invalid-refresh"
+  },
+  {
+    "id": "auth-invalid-credentials",
+    "name": "invalid-credentials",
+    "category": "autenticación",
+    "auth": "invalid-credentials"
+  },
+  {
+    "id": "auth-forbidden",
+    "name": "forbidden",
+    "category": "autenticación",
+    "auth": "forbidden"
+  },
+  {
+    "id": "auth-refresh-error",
+    "name": "refresh-error",
+    "category": "autenticación",
+    "auth": "refresh-error"
+  },
+  {
+    "id": "auth-revoked",
+    "name": "revoked",
+    "category": "autenticación",
+    "auth": "revoked"
+  },
+  {
+    "id": "fault-400",
+    "name": "400",
+    "category": "fallo HTTP",
+    "fault": "400"
+  },
+  {
+    "id": "fault-401",
+    "name": "401",
+    "category": "fallo HTTP",
+    "fault": "401"
+  },
+  {
+    "id": "fault-403",
+    "name": "403",
+    "category": "fallo HTTP",
+    "fault": "403"
+  },
+  {
+    "id": "fault-404",
+    "name": "404",
+    "category": "fallo HTTP",
+    "fault": "404"
+  },
+  {
+    "id": "fault-409",
+    "name": "409",
+    "category": "fallo HTTP",
+    "fault": "409"
+  },
+  {
+    "id": "fault-429",
+    "name": "429",
+    "category": "fallo HTTP",
+    "fault": "429"
+  },
+  {
+    "id": "fault-500",
+    "name": "500",
+    "category": "fallo HTTP",
+    "fault": "500"
+  },
+  {
+    "id": "fault-502",
+    "name": "502",
+    "category": "fallo HTTP",
+    "fault": "502"
+  },
+  {
+    "id": "fault-503",
+    "name": "503",
+    "category": "fallo HTTP",
+    "fault": "503"
+  },
+  {
+    "id": "fault-504",
+    "name": "504",
+    "category": "fallo HTTP",
+    "fault": "504"
+  },
+  {
+    "id": "fault-timeout",
+    "name": "timeout",
+    "category": "fallo HTTP",
+    "fault": "timeout"
+  },
+  {
+    "id": "fault-disconnect",
+    "name": "disconnect",
+    "category": "fallo HTTP",
+    "fault": "disconnect"
+  },
+  {
+    "id": "fault-invalid-json",
+    "name": "invalid-json",
+    "category": "fallo HTTP",
+    "fault": "invalid-json"
+  },
+  {
+    "id": "fault-incomplete",
+    "name": "incomplete",
+    "category": "fallo HTTP",
+    "fault": "incomplete"
+  },
+  {
+    "id": "fault-latency",
+    "name": "latency",
+    "category": "fallo HTTP",
+    "fault": "latency"
+  },
+  {
+    "id": "fault-temporary",
+    "name": "temporary",
+    "category": "fallo HTTP",
+    "fault": "temporary"
+  }
+]

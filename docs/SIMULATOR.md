@@ -1,4 +1,9 @@
 # Laboratorio de Mercado Libre
+
+## Actualización vigente · Fase 3
+
+Implementación local disponible. El índice operativo, los comandos comprobados, la colección Bruno y el catálogo de 74 escenarios están en [fase 3](SIMULATION_SCENARIOS.md). El resto del documento conserva el diseño de partida.
+
 WireMock sirve HTTP determinista en red privada de desarrollo/pruebas. Un generador futuro del laboratorio prepara fixtures, adelanta un reloj inyectado y entrega avisos a la entrada normal del backend. Usar cuentas sintéticas, semilla, ID de escenario, historial de solicitudes y reset por prueba. El simulador es propio de Lumaes. La conformidad con el proveedor se verificará por separado con usuarios de prueba autorizados.
 
 Contrato interno orientativo: consultarVenta(ref) devuelve estado, pago, partidas y referencias; consultarElegibilidad(hilo, propósito) devuelve permitida, denegada o desconocida y restricciones; enviar(intención) devuelve confirmación, rechazo o incertidumbre; consultarConversacion devuelve mensajes y evidencia de completitud si existe. El juego de datos incluye un pack mixto con dos pedidos, una variante desconocida y dos líneas personalizadas. Los contratos son del dominio.

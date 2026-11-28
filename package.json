@@ -7,6 +7,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "sim": "node scripts/simulator.mjs",
     "dev": "powershell -NoProfile -File scripts/manage.ps1 start",
     "build": "pnpm -r --if-present run build",
     "typecheck": "pnpm -r --if-present run typecheck",

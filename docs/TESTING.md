@@ -1,5 +1,10 @@
 # Estrategia de pruebas
 
+## Actualización vigente · Fase 3
+
+El comando `node scripts/simulator.mjs --testing test` ejecuta el catálogo de 74 escenarios contra WireMock y Nest. El comando de regresión de F2 mantiene sus 10 pruebas. Ver [evidencia y limitaciones](SIMULATION_SCENARIOS.md).
+
+
 Para F2 usar `./scripts/manage.ps1 start -Environment testing` y `./scripts/manage.ps1 test -Environment testing`. Esto crea un proyecto Compose separado, credenciales propias y volúmenes independientes. La [evidencia de ejecución](FASE_2.md) incluye fallos iniciales y las pruebas de recuperación.
 Cada fase valida su propio alcance. La fase documental se comprueba con inventario, enlaces locales, revisión cruzada de contratos, estados y decisiones; no acredita que una aplicación funcione.
 

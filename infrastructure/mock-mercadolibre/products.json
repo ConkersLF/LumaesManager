@@ -1,0 +1,102 @@
+{
+  "products": [
+    {
+      "id": "sim-listing-1",
+      "sku": "SIM-1",
+      "name": "Lapicero de bambú",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "39.90",
+      "active": true
+    },
+    {
+      "id": "sim-listing-2",
+      "sku": "SIM-2",
+      "name": "Destapador de madera",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "27.50",
+      "active": true
+    },
+    {
+      "id": "sim-listing-3",
+      "sku": "SIM-3",
+      "name": "Memoria USB con caja",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "185.00",
+      "active": true
+    },
+    {
+      "id": "sim-listing-4",
+      "sku": "SIM-4",
+      "name": "Posavasos de bambú",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "32.50",
+      "active": true
+    },
+    {
+      "id": "sim-listing-5",
+      "sku": "SIM-5",
+      "name": "Termo de bambú",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "245.00",
+      "active": true
+    },
+    {
+      "id": "sim-listing-6",
+      "sku": "SIM-6",
+      "name": "Vaso de bambú",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "126.00",
+      "active": true
+    },
+    {
+      "id": "sim-listing-7",
+      "sku": "SIM-7",
+      "name": "Espejo de madera",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "49.00",
+      "active": false
+    },
+    {
+      "id": "sim-listing-8",
+      "sku": "SIM-8",
+      "name": "Caja de madera para anillos",
+      "variants": [
+        "natural",
+        "oscuro"
+      ],
+      "priceMXN": "79.00",
+      "active": true
+    }
+  ],
+  "personalizationBySku": {
+    "SIM-1": true,
+    "SIM-2": true,
+    "SIM-3": true,
+    "SIM-4": false,
+    "SIM-5": true,
+    "SIM-6": false,
+    "SIM-7": true,
+    "SIM-8": true
+  }
+}

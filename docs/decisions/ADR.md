@@ -1,5 +1,10 @@
 # Registro de decisiones arquitectónicas
 
+## Actualización vigente · Fase 3
+
+Aplicación de ADR-007/011. WireMock modela estados y fallos HTTP; el generador efímero prepara recursos y secuencias y usa el receptor de Nest. Alternativas consideradas: servidor de simulación adicional o fixtures sin HTTP. Se eligió el perfil local para probar transporte, timeout y registro durable con la infraestructura existente. Coste: journal acotado y estado temporal por instancia. Revisar si los contratos autorizados del canal difieren sustancialmente.
+
+
 ## Aplicación de ADR-003, ADR-005, ADR-006 y ADR-008 en F2
 
 Node 24 aislado en una imagen fijada por digest, PostgreSQL dedicado con dos roles, Redis AOF/noeviction y Compose con DNS interno. En este Docker Desktop, publicar directamente desde una red interna produjo bindings vacíos. Un sexto proceso TCP publica solo en loopback, con destinos fijos y sin credenciales. Alternativa descartada: conectar los servicios de negocio a una red con salida. Coste: mantener un contenedor local adicional. Reconsiderar cuando el motor publique loopback en red interna con aislamiento demostrado.

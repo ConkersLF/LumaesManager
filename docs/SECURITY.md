@@ -1,5 +1,10 @@
 # Seguridad desde el diseño
 
+## Actualización vigente · Fase 3
+
+F3 comprueba ambiente y destino exacto http://wiremock:8080, usa redirect:error y rechaza modo real. El receptor exige una llave aleatoria por ambiente en archivos excluidos de Git. El journal administrativo se limita al host local de desarrollo y conserva hasta 2000 solicitudes sintéticas. En testing se eliminan los puertos del host. WireMock rechaza APP_ENV=production.
+
+
 **Aplicación local en F2.** La API técnica está disponible en loopback, sin login comercial. Solo acepta tareas sintéticas y ML_MODE=disabled. Web, API, worker y datos usan una red interna; el acceso desde Windows pasa por un proceso TCP con cuatro destinos fijos. Contraseñas aleatorias por ambiente en archivos ignorados. La cuenta de aplicación tiene DML sobre tablas de dominio; el rol de migración posee el esquema. Los dumps locales de datos ficticios se excluyen de Git. El plan de autenticación y cifrado de respaldos de producción continúa vigente.
 Uso inicial exclusivo del propietario, con permisos extensibles y sin registro público. Fronteras: navegador → API, webhook público → receptor, worker → proveedor y servicios privados → almacenamiento. Separar identidad del operador y credenciales del canal.
 

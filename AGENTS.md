@@ -1,4 +1,9 @@
 # Instrucciones para Codex y Antigravity
+
+## Actualización vigente · Fase 3
+
+La raíz definitiva para todas las intervenciones es D:\Desarrollo\LumaesManager. Para la fase 3 se autorizaron WireMock, fixtures sintéticos, receptor técnico y pruebas. Usar la CLI del laboratorio y mantener cualquier destino de red dentro del entorno local. Los commits y push siguen a cargo del propietario. [Operación de F3](docs/SIMULATION_SCENARIOS.md).
+
 Lumaes vende productos con y sin grabado en Mercado Libre México. La prioridad es recibir a tiempo instrucciones válidas del comprador. El propietario autorizó la infraestructura local, datos ficticios, aplicaciones de diagnóstico y pruebas de fase 2 en D:\Desarrollo\LumaesManager. Los ADR expresan propuestas salvo las restricciones expresas del propietario.
 
 ## Al tomar el turno

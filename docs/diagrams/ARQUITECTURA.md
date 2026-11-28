@@ -198,3 +198,22 @@ flowchart TD
  T --> M
  D -. copia cifrada autorizada .-> K[Respaldo independiente]
 ```
+
+## Fase 3 implementada · recorrido local
+```mermaid
+sequenceDiagram
+ participant L as CLI del laboratorio
+ participant W as WireMock privado
+ participant A as Receptor NestJS
+ participant D as PostgreSQL
+ participant Q as Redis y worker
+ L->>W: Configurar fixtures y estados
+ L->>A: POST evento sintético con llave local
+ A->>D: Deduplicar y recuperar recibo
+ A->>Q: Encolar diagnóstico por recibo
+ A-->>L: HTTP 201 e identificador
+ L->>W: Consultar venta y elegibilidad mediante adaptador
+ L->>W: Enviar mensaje de prueba
+ W-->>L: Confirmación o fallo de transporte
+ L->>W: Consultar historial y comparar resultado
+```

@@ -6,6 +6,8 @@ import {
   Catch,
   Controller,
   Get,
+  Headers,
+  ForbiddenException,
   HttpException,
   Injectable,
   Module,
@@ -112,7 +114,33 @@ class Errors implements ExceptionFilter {
       .send({ statusCode: status, requestId: request.id });
   }
 }
-@Module({ controllers: [Diagnostics], providers: [Dependencies] })
+@Controller('lab')
+class SimulationInbox {
+  constructor(private readonly services: Dependencies) {}
+
+  @Post('events')
+  async receive(@Headers('x-lab-key') key: string, @Body() input: Record<string, unknown>) {
+    if (!process.env.SIM_KEY || key !== process.env.SIM_KEY) throw new ForbiddenException();
+    const { event, topic, resource } = input ?? {};
+    const identifier = /^sim-[a-zA-Z0-9-]{1,100}$/;
+    if (typeof event !== 'string' || !identifier.test(event) ||
+        typeof resource !== 'string' || !identifier.test(resource) ||
+        typeof topic !== 'string' || !['sale','message','listing','shipment'].includes(topic))
+      throw new BadRequestException();
+    const account = await this.services.db.integrationAccount.findUniqueOrThrow({
+      where: {channel_sellerRef:{channel:'fixture',sellerRef:'DEMO'}}
+    });
+    const data = {accountId:account.id,eventKey:event,topic,resourceRef:resource};
+    await this.services.db.incomingEvent.createMany({data,skipDuplicates:true});
+    const stored = await this.services.db.incomingEvent.findUniqueOrThrow({
+      where:{accountId_eventKey:{accountId:account.id,eventKey:event}}
+    });
+    if(stored.topic !== topic || stored.resourceRef !== resource) throw new BadRequestException();
+    const job = await this.services.queue.add('probe',{mode:'ok'},{jobId:stored.id,removeOnComplete:500,removeOnFail:100});
+    return {event, resource, receipt:stored.id, job:job.id};
+  }
+}
+@Module({ controllers: process.env.SIM_BASE_URL === 'http://wiremock:8080' ? [Diagnostics, SimulationInbox] : [Diagnostics], providers: [Dependencies] })
 class ApiModule {}
 async function start() {
   const adapter = new FastifyAdapter({

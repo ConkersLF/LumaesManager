@@ -1,5 +1,10 @@
 # Selección tecnológica y compatibilidad
 
+## Actualización vigente · Fase 3
+
+WireMock 3.13.2, imagen oficial fijada por digest. El generador usa JavaScript ESM y el adaptador TypeScript se ejecuta con el soporte nativo de Node 24. Se reutilizan NestJS, Prisma y BullMQ ya instalados. [Estado en WireMock](https://wiremock.org/docs/stateful-behaviour/).
+
+
 ## Versiones ejecutadas en F2
 
 Node 24.22.3, pnpm 10.34.9, TypeScript 5.9.3, Next 16.4.6, React/DOM 19.3.1, Nest 11.2.12, Fastify 5.12.8, Swagger 11.4.8, Prisma/adapter-pg 7.10.1, PostgreSQL 18.7, Redis 7.4.12, BullMQ 5.81.6, Tailwind 4.3.5, Vitest 4.1.12, ESLint 10.16.0 y Prettier 3.10.1. Lockfile con peers estrictos, imágenes base por digest. Compilación y pruebas en Linux/amd64 bajo Docker Desktop. Compose 5.6.1 y Engine 29.9.2. Las herramientas de fases posteriores siguen sin instalar. [Prisma](https://www.prisma.io/docs/orm/v7/reference/system-requirements) · [Nest](https://docs.nestjs.com/migration-guide) · [BullMQ](https://docs.bullmq.io/guide/connections) · [Vitest](https://vitest.dev/guide/)

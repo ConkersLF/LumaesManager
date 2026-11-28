@@ -1,4 +1,9 @@
 # Roadmap y puertas de fase
+
+## Actualización vigente · Fase 3
+
+F3 implementada. F4 propuesta: acordar indicadores y primer recorrido móvil; construir lista/detalle y vista de laboratorio con datos ficticios; validar accesibilidad y filtros; probar selección, repetición y reinicio de escenarios. Cierre con recorrido reproducible y sin acceso al laboratorio en producción. [Dependencias y criterios](SIMULATION_SCENARIOS.md).
+
 Cada fila requiere evidencia de aceptación y registro de cierre en estado, handoff y changelog. El propietario autoriza el inicio de la fase siguiente. Seguridad y pruebas acompañan todos los entregables.
 
 | Fase y objetivo | Entregable | Dependencia | Aceptación y condición de cierre | Riesgo |

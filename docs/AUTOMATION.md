@@ -1,4 +1,9 @@
 # De venta a instrucciones de grabado
+
+## Actualización vigente · Fase 3
+
+El laboratorio de F3 reproduce accepted-lost y not-accepted para probar la observación técnica previa a una conciliación. Ambos devuelven error en el cliente. El historial sintético registra el primer caso y queda vacío en el segundo. Las reglas comerciales y los reenvíos automáticos siguen pendientes.
+
 1. Recibir aviso, validar tamaño, cuenta, tema y referencia; asignar correlación. En una transacción guardar evento y outbox. Contestar después del commit. Si la BD falla, devolver error para recuperación por reentrega o conciliación.
 2. Relay en el worker reclama filas por lotes con lease y SKIP LOCKED; publica identificador en BullMQ. El consumidor idempotente relee PostgreSQL. Si cae el relay después de publicar, se admite reentrega. Conservar trabajo pendiente hasta acuse durable de procesamiento; barrido de trabajos sin acuse reconstruye cola tras pérdida de Redis.
 3. Consultar venta vigente y pago. Serializar por pedido, comprobar versión o releer cuando el orden sea incierto. Cancelada: invalidar tareas y reservas; impaga: esperar. Clasificar todas las líneas, separar estándar, personalizada y desconocida.

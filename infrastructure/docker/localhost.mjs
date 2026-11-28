@@ -6,6 +6,7 @@ const forwards = [
   [5434, 'postgres', 5432],
   [6380, 'redis', 6379],
 ];
+if (process.env.SIM_PORT === '8085') forwards.push([8085, 'wiremock', 8080]);
 for (const [listenPort, host, port] of forwards) {
   net
     .createServer((client) => {

@@ -1,0 +1,26 @@
+services:
+  wiremock:
+    image: wiremock/wiremock:3.13.2@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3
+    profiles: [simulation]
+    environment:
+      APP_ENV: ${APP_ENV:?}
+    entrypoint: ["/bin/sh","-ec","case \"$$APP_ENV\" in development|testing) exec /docker-entrypoint.sh --max-request-journal-entries 2000 ;; *) exit 64 ;; esac"]
+    volumes:
+      - ./infrastructure/mock-mercadolibre/mappings:/home/wiremock/mappings:ro
+    networks: [private]
+    healthcheck:
+      test: ["CMD","curl","-fsS","http://localhost:8080/__admin/health"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  api:
+    environment:
+      SIM_BASE_URL: http://wiremock:8080
+      SIM_KEY: ${SIM_KEY:?}
+    volumes:
+      - ./infrastructure/mock-mercadolibre:/lab:ro
+      - ./packages/integrations/mercadolibre:/adapter:ro
+  localhost:
+    environment:
+      SIM_PORT: "8085"
+    ports: ["127.0.0.1:8085:8085"]

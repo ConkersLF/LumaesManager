@@ -17,3 +17,17 @@ Puertos internos para consultar venta, publicación, envío, conversación y ele
 Callback OAuth previsto en https://api.lumaes.store/auth/mercadolibre/callback. Separar sesión administrativa y grant del canal. Una sola renovación por cuenta con exclusión y escritura atómica del nuevo par cifrado. Si la respuesta se pierde después de consumir el refresh, intervenir y reautorizar. Nunca enviar tokens al navegador.
 
 401 en lectura: renovar una vez y revalidar. 403: detener y registrar permiso faltante. 429: atender Retry-After si existe, reducir concurrencia por cuenta. Lecturas con 5xx o timeout: espera exponencial con jitter y presupuesto acotado. Para escrituras aplicar [conciliación](AUTOMATION.md). Reconciliar por ventanas solapadas paginadas, guardar cursor solo al persistir página completa y deduplicar. Verificar el mecanismo documental de cada recurso antes de fijar endpoints o asumir historial completo.
+
+## Contratos revisados para fase 3 · 2026-11-28
+
+Todos los endpoints /sim y /lab son contratos internos provisionales. No se consultó una cuenta real. La lectura directa de varias páginas devolvió HTTP 403; el índice de búsqueda permitió contrastar motivos y restricciones con documentación oficial. Las referencias de F1 conservan su alcance original.
+
+| Recurso | Evidencia y clasificación | Pendiente antes de un adaptador real |
+|---|---|---|
+| OAuth y usuarios | Flujo de código y renovación documentados en [inicio in-house](https://developers.mercadolibre.com.mx/es_mx/primeros-pasos-in-house). Identidad de prueba y tokens fixture exclusivos del laboratorio | Validar grants, identidad, revocación y rotación efectiva con usuarios autorizados |
+| Ventas y notificaciones | La [guía de notificaciones](https://developers.mercadolibre.com.mx/productos-recibe-notificaciones/) describe avisos sobre recursos. Nuestro POST /lab/events, orden de entrega y clave son internos | Suscripciones, firma si procede, política de redelivery y consultas por cuenta |
+| Publicaciones y variaciones | [Productos](https://developers.mercadolibre.com.mx/es_mx/publica-productos). SKU sintético, variantes y atributo interno de grabado se mantienen separados | Representación aplicable a los productos del vendedor |
+| Envíos | Acceso sujeto a [permisos funcionales](https://developers.mercadolibre.com.mx/es_mx/permisos-funcionales). Fechas y estados de /shipment son ficticios | Campos, plazos y modalidad logística del vendedor |
+| Conversaciones y posventa | [Motivos para comunicarse](https://developers.mercadolibre.com.mx/en_us/manage-sales/reasons-to-communicate) documenta motivos disponibles, cupo y plantillas en MLM, con variaciones por modalidad. /eligibility y /history son internos | Permiso de contacto por venta y evidencia disponible para conciliar |
+| Adjuntos | Archivos pequeños y MIME controlados, exclusivamente simulados | Validar tipos, tamaños, autorización y descarga mediante documentación y pruebas autorizadas |
+| Límites y errores | 429 y Retry-After en esta suite son fixtures controlados | Presupuesto real por recurso, cabeceras y condiciones de reintento |

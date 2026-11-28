@@ -1,4 +1,9 @@
 # Memoria operativa · 2026-11-28
+
+## Actualización vigente · Fase 3
+
+Fase actual: 3, simulador técnico implementado y validado. Directorio definitivo D:\Desarrollo\LumaesManager. Los siete contenedores de desarrollo pasaron sus verificaciones de salud. El ensayo completo aprobó 74 casos y la regresión de fase 2 aprobó 10 pruebas. Ver [informe](SIMULATION_SCENARIOS.md). Próxima fase propuesta: interfaz y dashboard, pendiente de autorización.
+
 Fase actual: 2, infraestructura local y primera migración. El [informe de fase 2](FASE_2.md) contiene las evidencias. Historial de fase 1: Se crearon árbol, especificaciones del MVP, modelo lógico, matriz de tecnología, fuentes oficiales, plan de pruebas, 12 diagramas y 14 ADR. Aplicaciones, servicios y migraciones quedan para fases autorizadas posteriores.
 
 ## Decisiones y pendientes
@@ -11,3 +16,5 @@ El propietario publicó e75f3eb en main. Se actualizaron las instrucciones de ag
 Raíz inicialmente vacía. Archivos nuevos: AGENTS.md, README.md, CHANGELOG.md; bajo docs, REQUIREMENTS, ARCHITECTURE, TECH_STACK, DATABASE, SECURITY, INTEGRATION_MERCADOLIBRE, SIMULATOR, AUTOMATION, UI_UX, DEVELOPMENT, TESTING, DEPLOYMENT, ROADMAP, PROJECT_STATUS, HANDOFF y RISKS (todos .md); decisions/ADR.md y diagrams/ARQUITECTURA.md. Directorios de aplicaciones, paquetes, infraestructura, scripts y pruebas reservados.
 
 Comprobaciones de entorno: raíz efectiva verificada, versiones de host contrastadas con PATH del agente, ocho contenedores existentes enumerados en modo lectura. Fuentes oficiales de Node, frameworks, ORM, gestor, colas y canal consultadas. El [acta](handoff/VERIFICACION.md) registra las verificaciones de cierre. Sin instalaciones ni pruebas de ejecución del producto. Registro histórico de cierre de F1. La base ejecutable utiliza Node 24 aislado.
+
+Contexto para la colaboración de Antigravity en el frontend: [guía de transferencia](handoff/FRONTEND.md).
