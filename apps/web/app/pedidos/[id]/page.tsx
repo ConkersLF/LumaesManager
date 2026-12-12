@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/AppShell';
 import { OrderDetailClient } from '../../../components/OrderDetailClient';
@@ -17,6 +18,7 @@ export default async function PedidoDetallePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireAdmin();
   if (!isLabAuthorizedEnv()) {
     notFound();
   }

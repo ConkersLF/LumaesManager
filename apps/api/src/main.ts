@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { AdminAuth } from './admin-auth';
 import { readJob } from './read-job';
 import { LabController } from './lab';
 import { randomUUID } from 'node:crypto';
@@ -28,16 +29,20 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Queue } from 'bullmq';
-import { databaseUrl, readConfig } from '@lumaes/config';
+import { databaseUrl, readConfig, requireOperation } from '@lumaes/config';
 import { openDatabase } from '@lumaes/database';
 import { queueName, type LabJob, type Readiness } from '@lumaes/contracts';
 import { log } from '@lumaes/shared';
 
+const runtime = readConfig();
+if (runtime.simulation) requireOperation('lab');
+
 @Injectable()
 class Dependencies implements OnApplicationShutdown {
-  readonly config = readConfig();
+  readonly config = runtime;
   readonly db = openDatabase(databaseUrl());
   readonly queue = new Queue<LabJob>(queueName, {
+    prefix: runtime.prefix,
     connection: {
       ...this.config.redis,
       maxRetriesPerRequest: 1,
@@ -46,10 +51,12 @@ class Dependencies implements OnApplicationShutdown {
       connectTimeout: 2000,
     },
   });
+  readonly auth = new AdminAuth(this.db);
   constructor() {
     this.queue.on('error', () => log.warn('Cola de diagnóstico desconectada'));
   }
   async onApplicationShutdown() {
+    this.auth.close();
     await Promise.all([this.queue.close(), this.db.$disconnect()]);
   }
 }
@@ -86,7 +93,7 @@ class Diagnostics {
       throw new BadRequestException();
     const job = await this.services.queue.add(
       'probe',
-      { mode: body.mode },
+      { scope: runtime.prefix, mode: body.mode },
       {
         attempts: 3,
         backoff: { type: 'fixed', delay: 500 },
@@ -151,18 +158,18 @@ class SimulationInbox {
     if(stored.topic !== topic || stored.resourceRef !== resource) throw new BadRequestException();
     const opts = {jobId:stored.id,removeOnComplete:500,removeOnFail:100};
     const job = automated && typeof run === 'string'
-      ? await this.services.queue.add('sale',{run, resource, accountId:account.id},{...opts,attempts:3,backoff:{type:'exponential',delay:200}})
-      : await this.services.queue.add('probe',{mode:'ok'},opts);
+      ? await this.services.queue.add('sale',{scope:runtime.prefix,run, resource, accountId:account.id},{...opts,attempts:3,backoff:{type:'exponential',delay:200}})
+      : await this.services.queue.add('probe',{scope:runtime.prefix,mode:'ok'},opts);
     return {event, resource, receipt:stored.id, job:job.id};
   }
 }
-@Module({ controllers: process.env.SIM_BASE_URL === 'http://wiremock:8080' && ['development','testing'].includes(process.env.APP_ENV ?? '') ? [Diagnostics, SimulationInbox, LabController] : [Diagnostics], providers: [Dependencies, { provide:'LAB_DATABASE', inject:[Dependencies], useFactory:(services: Dependencies) => services.db }] })
+@Module({ controllers: runtime.simulation ? [Diagnostics, SimulationInbox, LabController] : [Diagnostics], providers: [Dependencies, { provide:'LAB_DATABASE', inject:[Dependencies], useFactory:(services: Dependencies) => services.db }] })
 class ApiModule {}
 async function start() {
   const adapter = new FastifyAdapter({
     bodyLimit: 4096,
     genReqId: () => randomUUID(),
-    logger: { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+    logger: false,
   });
   adapter.getInstance().addContentTypeParser('image/png', {parseAs:'buffer', bodyLimit:512 * 1024}, (_request, body, done) => done(null,body));
   adapter.getInstance().addHook('onRequest', async (req, reply) => {
@@ -173,10 +180,16 @@ async function start() {
     adapter,
     { logger: false },
   );
-  app.enableCors({
-    origin: ['http://localhost:3000', 'http://127.0.0.1:3000'],
-    methods: ['GET', 'POST'],
+  const { auth } = app.get(Dependencies);
+  const server = adapter.getInstance();
+  server.addHook('onRequest', async (req,reply) => auth.guard(req,reply));
+  server.post('/auth/login', async (req,reply) => {
+    try { return await auth.login(req,reply); }
+    catch { log.warn({event:'login_unavailable'},'Acceso administrativo'); return reply.code(503).send({statusCode:503}); }
   });
+  // guard handles these replies. A missing guard must never grant access.
+  server.get('/auth/session', async (_req,reply) => reply.code(401).send());
+  server.post('/auth/logout', async (_req,reply) => reply.code(401).send());
   app.useGlobalFilters(new Errors());
   app.enableShutdownHooks();
   const doc = new DocumentBuilder()

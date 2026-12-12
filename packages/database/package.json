@@ -8,10 +8,11 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit",
     "generate": "prisma generate",
-    "migrate": "prisma migrate deploy",
+    "migrate": "node -e \"require('@lumaes/config').databaseUrl(process.env,true)\" && prisma migrate deploy",
     "seed": "node dist/seed.js"
   },
   "dependencies": {
+    "@lumaes/config": "workspace:*",
     "@prisma/client": "7.10.1",
     "@prisma/adapter-pg": "7.10.1"
   },

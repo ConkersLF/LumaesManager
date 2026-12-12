@@ -1,3 +1,50 @@
+# Apply last. Fresh volumes and aliases prevent accidental use of the development cluster.
+x-test-app: &test-app
+  image: lumaes-manager-app:f03-testing
+x-test-db: &test-db
+  RESOURCE_ENV: testing
+  DATABASE_URL: postgresql://lumaes_app:testing-${APP_DB_PASSWORD:?}@postgres-testing:5432/lumaes_test
+  REDIS_PASSWORD: testing-${REDIS_PASSWORD:?}
 services:
+  postgres:
+    volumes:
+      - testpg:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: lumaes_test
+      POSTGRES_PASSWORD: testing-${POSTGRES_PASSWORD:?}
+      MIGRATION_PASSWORD: testing-${MIGRATION_PASSWORD:?}
+      APP_DB_PASSWORD: testing-${APP_DB_PASSWORD:?}
+    networks:
+      private:
+        aliases: [postgres-testing]
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres","-d","lumaes_test"]
+  redis:
+    volumes: [testredis:/data]
+    environment:
+      REDISCLI_AUTH: testing-${REDIS_PASSWORD:?}
+    networks:
+      private:
+        aliases: [redis-testing]
+  api:
+    <<: *test-app
+    environment: *test-db
+  worker:
+    <<: *test-app
+    environment: *test-db
+  migrate:
+    <<: *test-app
+    environment:
+      RESOURCE_ENV: testing
+      DATABASE_URL: postgresql://lumaes_migrate:testing-${MIGRATION_PASSWORD:?}@postgres-testing:5432/lumaes_test
+  web:
+    <<: *test-app
+    environment:
+      RESOURCE_ENV: testing
   localhost:
+    <<: *test-app
     ports: !reset []
+    networks: !override [private]
+volumes:
+  testpg:
+  testredis:

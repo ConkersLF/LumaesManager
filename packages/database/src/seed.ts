@@ -1,13 +1,7 @@
+import { databaseUrl } from '@lumaes/config';
 import { openDatabase } from './index';
 async function seed() {
-  const url = new URL(process.env.DATABASE_URL ?? '');
-  if (
-    url.hostname !== 'postgres' ||
-    url.pathname !== '/lumaes' ||
-    !['development', 'testing'].includes(process.env.APP_ENV ?? '')
-  )
-    throw Error('Destino de semilla inválido');
-  const db = openDatabase(url.href);
+  const db = openDatabase(databaseUrl());
   try {
     await db.$transaction(async (tx) => {
       const id = '00000000-0000-4000-8000-000000000001';

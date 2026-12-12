@@ -55,7 +55,7 @@ function SidebarIcon({ icon }: { icon: NavItem['icon'] }) {
   );
 }
 
-function LumaesLogoMark({ compact = false }: { compact?: boolean }) {
+export function LumaesLogoMark({ compact = false }: { compact?: boolean }) {
   return (
     <svg
       viewBox="0 0 52 56"
@@ -66,6 +66,23 @@ function LumaesLogoMark({ compact = false }: { compact?: boolean }) {
       <path fill="#06404a" d="M3 18 17 25 17 41 49 41 49 55 3 55Z" />
     </svg>
   );
+}
+
+function SignOut() {
+  const [busy,setBusy] = useState(false);
+  async function logout() {
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/logout',{method:'POST',redirect:'error'});
+      if (response.ok || response.status === 401) { window.location.replace('/login'); return; }
+    } catch { /* Retain the session until revocation is confirmed. */ }
+    setBusy(false);
+    window.alert('No se pudo confirmar el cierre de sesión. Inténtalo de nuevo.');
+  }
+  return <button type="button" disabled={busy} onClick={logout}
+    className="min-h-[38px] rounded-lg px-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]">
+    {busy ? 'Cerrando…' : 'Cerrar sesión'}
+  </button>;
 }
 
 export function AppShell({
@@ -269,6 +286,7 @@ export function AppShell({
 
             <div className="mt-6 space-y-3 border-t border-[var(--border-subtle)] px-1 pt-4">
               <div className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                <SignOut />
                 <p>Versión 0.1.0</p>
                 {labEnabled ? <p>Simulación · {appEnv}</p> : null}
               </div>
@@ -294,6 +312,7 @@ export function AppShell({
                 </p>
               </div>
             </div>
+            <SignOut />
             <button
               type="button"
               onClick={cycleTheme}

@@ -1,3 +1,5 @@
+import { sessionHeaders } from './admin-session';
+import { apiOrigin, labEnabled, requireOperation, localResources } from '@lumaes/config';
 import type { Readiness } from '@lumaes/contracts';
 import type {
   DispatchFilter,
@@ -26,28 +28,28 @@ import {
 } from './demo-data';
 import { compareOrdersPriority } from './format';
 
-const ALLOWED_LAB_ENVS = new Set(['development', 'testing']);
-
 export function currentAppEnv(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  return env.APP_ENV ?? 'development';
+  return env.APP_ENV ?? 'unknown';
 }
 
 export function isLabAuthorizedEnv(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  const appEnv = env.APP_ENV;
-  return typeof appEnv === 'string' && ALLOWED_LAB_ENVS.has(appEnv);
+  return labEnabled(env);
 }
 
 function apiBaseUrl(env: Record<string, string | undefined> = process.env): string {
-  return env.LUMAES_API_BASE_URL ?? 'http://api:3001';
+  requireOperation('lab', env);
+  return apiOrigin;
 }
 
 export async function fetchApiReadiness(): Promise<Readiness | undefined> {
   try {
-    const response = await fetch(`${apiBaseUrl()}/health/ready`, {
+    localResources();
+    const response = await fetch(`${apiOrigin}/health/ready`, {
+      redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(3500),
     });
@@ -73,6 +75,8 @@ async function tryLabApiGet<T>(
   let response: Response;
   try {
     response = await fetchImpl(`${apiBaseUrl(env)}/api/v1/lab${path}`, {
+      headers: await sessionHeaders(),
+      redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(3000),
     });
@@ -466,7 +470,7 @@ export async function loadLabCatalog(): Promise<
     return { data: remote.data, source: 'api', requestId: remote.requestId };
   }
   return {
-    data: process.env.LAB_LOCAL_PREVIEW === 'true' ? LAB_SCENARIO_CATALOG : [],
+    data: labEnabled() && process.env.LAB_LOCAL_PREVIEW === 'true' ? LAB_SCENARIO_CATALOG : [],
     source: 'demo-projection',
     requestId: remote.kind === 'error' ? remote.error.requestId : remote.requestId,
   };
@@ -519,6 +523,7 @@ export async function fetchLabGuideBytes(
     response = await fetchImpl(
       `${apiBaseUrl(env)}/api/v1/lab/guides/${encodeURIComponent(id)}`,
       {
+        headers: await sessionHeaders(),
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(5000),
@@ -567,6 +572,7 @@ export async function uploadLabGuidePng(
       method: 'POST',
       redirect: 'error',
       headers: {
+        ...await sessionHeaders(), 'x-lumaes-action':'1',
         'content-type': 'image/png',
         'x-lab-key': base === 'http://api:3001' ? env.SIM_KEY ?? '' : '',
       },
@@ -616,6 +622,7 @@ export async function createLabListingRule(
       method: 'POST',
       redirect: 'error',
       headers: {
+        ...await sessionHeaders(), 'x-lumaes-action':'1',
         'content-type': 'application/json',
         'x-lab-key': base === 'http://api:3001' ? env.SIM_KEY ?? '' : '',
       },
@@ -668,7 +675,7 @@ export async function triggerLabScenarioRun(
     const response = await fetch(`${apiBaseUrl()}/api/v1/lab/runs`, {
       method: 'POST',
       redirect: 'error',
-      headers: { 'content-type': 'application/json', 'x-lab-key': apiBaseUrl() === 'http://api:3001' ? process.env.SIM_KEY ?? '' : '' },
+      headers: { ...await sessionHeaders(), 'x-lumaes-action':'1', 'content-type': 'application/json', 'x-lab-key': apiBaseUrl() === 'http://api:3001' ? process.env.SIM_KEY ?? '' : '' },
       body: JSON.stringify({ scenarioId }),
       cache: 'no-store',
       signal: AbortSignal.timeout(35000),
@@ -724,10 +731,11 @@ export async function triggerWiremockGlobalReset(): Promise<{
   requestId: string | null;
 }> {
   try {
+    requireOperation('reset');
     const response = await fetch(`${apiBaseUrl()}/api/v1/lab/reset`, {
       method: 'POST',
       redirect: 'error',
-      headers: { 'content-type': 'application/json', 'x-lab-key': apiBaseUrl() === 'http://api:3001' ? process.env.SIM_KEY ?? '' : '' },
+      headers: { ...await sessionHeaders(), 'x-lumaes-action':'1', 'content-type': 'application/json', 'x-lab-key': apiBaseUrl() === 'http://api:3001' ? process.env.SIM_KEY ?? '' : '' },
       body: JSON.stringify({ scope: 'wiremock', confirm: true }),
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),

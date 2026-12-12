@@ -32,6 +32,9 @@ importers:
 
   apps/api:
     dependencies:
+      ioredis:
+        specifier: 5.11.1
+        version: 5.11.1
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@24.19.4)
@@ -77,6 +80,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@lumaes/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@lumaes/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -130,6 +136,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@lumaes/config':
+        specifier: workspace:*
+        version: link:../config
       '@prisma/adapter-pg':
         specifier: 7.10.1
         version: 7.10.1

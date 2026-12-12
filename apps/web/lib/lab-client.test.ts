@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createLabListingRule,
   fetchLabGuideBytes,
@@ -11,6 +11,13 @@ import {
   parseQueueParam,
 } from './bff-guards';
 import { DEMO_ORDERS, DEMO_REFERENCE_CLOCK } from './demo-data';
+
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [] }) }));
+
+const labEnv = {
+  APP_ENV: 'testing', RESOURCE_ENV: 'testing', ML_MODE: 'disabled',
+  SIM_BASE_URL: 'http://wiremock:8080', SIM_KEY: 'fixture',
+};
 
 describe('Proxy seguro de guías PNG', () => {
   it('rechaza identificadores inválidos o con extensión antes de llamar a NestJS', async () => {
@@ -44,7 +51,7 @@ describe('Proxy seguro de guías PNG', () => {
     };
 
     const res = await fetchLabGuideBytes('sim-listing-1-v1', fakeFetch, {
-      LUMAES_API_BASE_URL: 'http://api:3001',
+      ...labEnv, LUMAES_API_BASE_URL: 'http://api:3001',
     });
 
     expect(requestedUrl).toBe('http://api:3001/api/v1/lab/guides/sim-listing-1-v1');
@@ -62,7 +69,7 @@ describe('Proxy seguro de guías PNG', () => {
       });
 
     const res = await fetchLabGuideBytes('sim-listing-99-v1', fakeFetch, {
-      LUMAES_API_BASE_URL: 'http://api:3001',
+      ...labEnv, LUMAES_API_BASE_URL: 'http://api:3001',
     });
     expect(res.status).toBe(404);
   });
@@ -86,7 +93,7 @@ describe('Escritura de guías y reglas en servidor con x-lab-key', () => {
     };
 
     const res = await uploadLabGuidePng(pngBytes, fakeFetch, {
-      SIM_KEY: 'clave-secreta',
+      ...labEnv, SIM_KEY: 'clave-secreta',
       LUMAES_API_BASE_URL: 'http://api:3001',
     });
     expect(seenUrl).toBe('http://api:3001/api/v1/lab/guides');
@@ -112,7 +119,7 @@ describe('Escritura de guías y reglas en servidor con x-lab-key', () => {
         variants: { 'sin-grabado': false },
       },
       fakeFetch,
-      { SIM_KEY: 'clave-secreta', LUMAES_API_BASE_URL: 'http://api:3001' },
+      { ...labEnv, SIM_KEY: 'clave-secreta', LUMAES_API_BASE_URL: 'http://api:3001' },
     );
     expect(res.status).toBe(409);
     expect(res.requestId).toBe('req-dup-409');
@@ -161,7 +168,7 @@ describe('Filtros BFF para Urgentes, despacho compuesto y guardias', () => {
     const page1 = await loadLabOrders(
       { queue: 'urgent', limit: 1 },
       fakeFetch,
-      { LUMAES_API_BASE_URL: 'http://api:3001' },
+      { ...labEnv, LUMAES_API_BASE_URL: 'http://api:3001' },
     );
 
     expect(seenUrls.some((u) => u.includes('queue=overdue'))).toBe(true);
@@ -176,7 +183,7 @@ describe('Filtros BFF para Urgentes, despacho compuesto y guardias', () => {
     const page2 = await loadLabOrders(
       { queue: 'urgent', limit: 1, cursor: page1.result.data.nextCursor! },
       fakeFetch,
-      { LUMAES_API_BASE_URL: 'http://api:3001' },
+      { ...labEnv, LUMAES_API_BASE_URL: 'http://api:3001' },
     );
     expect(page2.ok).toBe(true);
     if (!page2.ok) return;
@@ -205,7 +212,7 @@ describe('Filtros BFF para Urgentes, despacho compuesto y guardias', () => {
     const res = await loadLabOrders(
       { queue: 'needs_review', dispatch: 'near_deadline', limit: 20 },
       fakeFetch,
-      { LUMAES_API_BASE_URL: 'http://api:3001' },
+      { ...labEnv, LUMAES_API_BASE_URL: 'http://api:3001' },
     );
     expect(res.ok).toBe(true);
     if (!res.ok) return;

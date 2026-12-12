@@ -1,10 +1,12 @@
+import {requireOperation} from '/workspace/packages/config/dist/index.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
-import {instructions} from '/adapter/automation.mjs';
-import {adapter, endpoint} from '/adapter/simulated.mts';
+import {instructions} from '/workspace/packages/integrations/mercadolibre/automation.mjs';
+import {adapter, endpoint} from '/workspace/packages/integrations/mercadolibre/simulated.mts';
 
+requireOperation(process.argv[2]==='reset'?'reset':'lab');
 const base=endpoint(process.env);
 const catalog=JSON.parse(await readFile(new URL('./catalog.json',import.meta.url)));
 const inventory=JSON.parse(await readFile(new URL('./products.json',import.meta.url)));
@@ -139,7 +141,7 @@ async function exercise(s,run){
       for (const arrival of arrivals) {
         let result;
         for (let i=0;i<120;i++) {
-          const res=await fetch('http://api:3001/lab/events/'+arrival.job+'/result',{headers:{'x-lab-key':process.env.SIM_KEY}});
+          const res=await fetch('http://api:3001/lab/events/'+arrival.job+'/result',{redirect:'error',headers:{'x-lab-key':process.env.SIM_KEY}});
           if(!res.ok) throw Error('No se pudo consultar la automatización');
           result=await res.json();
           if(result.state==='completed' || result.state==='failed') break;

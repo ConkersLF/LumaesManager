@@ -1,3 +1,4 @@
+import { requireOperation } from '@lumaes/config';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { parseListingRule } from './listing-rule';
@@ -51,7 +52,7 @@ export class LabController {
 
   @Get('dashboard/summary') async summary() { return computeDemoDashboardSummary(await this.allOrders()); }
   @Get('listing-rules') async rules() {
-    const modulePath = '/adapter/automation.mjs';
+    const modulePath = '/workspace/packages/integrations/mercadolibre/automation.mjs';
     const {listingRules} = await import(modulePath);
     return listingRules(this.db);
   }
@@ -68,7 +69,7 @@ export class LabController {
   @Post('listing-rules') async createRule(@Headers('x-lab-key') key:string,@Body() body:unknown) {
     this.authorize(key);
     const rule = parseListingRule(body);
-    const modulePath = '/adapter/automation.mjs';
+    const modulePath = '/workspace/packages/integrations/mercadolibre/automation.mjs';
     const {listingRules,guideBytes} = await import(modulePath);
     if ((await listingRules()).some((r:{id:string})=>r.id===rule.id)) throw new ConflictException();
     if ('guide' in rule && !(await guideBytes(rule.guide,this.db))) throw new BadRequestException();
@@ -77,7 +78,7 @@ export class LabController {
     return rule;
   }
   @Get('guides/:id') async guide(@Param('id') id: string) {
-    const modulePath = '/adapter/automation.mjs';
+    const modulePath = '/workspace/packages/integrations/mercadolibre/automation.mjs';
     const {guideBytes} = await import(modulePath);
     const bytes = await guideBytes(id,this.db);
     if (!bytes) throw new NotFoundException();
@@ -102,6 +103,7 @@ export class LabController {
     } catch { throw new BadRequestException(); }
   }
   private authorize(key?: string) {
+    requireOperation('lab');
     if (!process.env.SIM_KEY || key !== process.env.SIM_KEY) throw new ForbiddenException();
   }
   @Post('runs') async run(@Headers('x-lab-key') key: string, @Body() body: {scenarioId?: string}) {
@@ -122,6 +124,7 @@ export class LabController {
   }
   @Post('reset') async reset(@Headers('x-lab-key') key: string, @Body() body: {scope?: string; confirm?: boolean}) {
     this.authorize(key);
+    requireOperation('reset');
     if (body?.scope !== 'wiremock' || body.confirm !== true) throw new BadRequestException();
     if (this.running || this.resetting) throw new ConflictException();
     this.resetting = true;

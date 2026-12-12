@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { Queue, Worker } from 'bullmq';
 import { expect, it } from 'vitest';
-import { readConfig } from '@lumaes/config';
+import { readConfig, requireTesting } from '@lumaes/config';
 import { readJob } from '../src/read-job';
+
+requireTesting();
 
 it.each(['probe', 'sale', 'remove'])('lectura con barrera: %s', async (name) => {
   const config = readConfig();

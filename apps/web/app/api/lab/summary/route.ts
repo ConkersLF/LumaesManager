@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { denyIfLabDisabled } from '../../../../lib/bff-guards';
+import { guardLab } from '../../../../lib/bff-guards';
 import { loadLabSummary } from '../../../../lib/lab-client';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const denied = denyIfLabDisabled();
+  const denied = await guardLab();
   if (denied) return denied;
 
   const url = new URL(request.url);

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { denyIfLabDisabled, validateSameOrigin } from '../../../../lib/bff-guards';
+import { guardLab, validateSameOrigin } from '../../../../lib/bff-guards';
 import { createLabListingRule, loadLabListingRules } from '../../../../lib/lab-client';
 import {
   MAX_RULE_JSON_BYTES,
@@ -9,7 +9,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const denied = denyIfLabDisabled();
+  const denied = await guardLab();
   if (denied) return denied;
 
   const result = await loadLabListingRules();
@@ -30,7 +30,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const denied = denyIfLabDisabled();
+  const denied = await guardLab();
   if (denied) return denied;
 
   const originError = validateSameOrigin(request);

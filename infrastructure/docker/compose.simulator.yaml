@@ -4,7 +4,8 @@ services:
     profiles: [simulation]
     environment:
       APP_ENV: ${APP_ENV:?}
-    entrypoint: ["/bin/sh","-ec","case \"$$APP_ENV\" in development|testing) exec /docker-entrypoint.sh --max-request-journal-entries 2000 ;; *) exit 64 ;; esac"]
+      ML_MODE: ${ML_MODE:?}
+    entrypoint: ["/bin/sh","-ec","test \"$$ML_MODE\" = disabled || exit 64; case \"$$APP_ENV\" in development|testing) exec /docker-entrypoint.sh --max-request-journal-entries 2000 ;; *) exit 64 ;; esac"]
     volumes:
       - ./infrastructure/mock-mercadolibre/mappings:/home/wiremock/mappings:ro
     networks: [private]
@@ -19,16 +20,17 @@ services:
       SIM_KEY: ${SIM_KEY:?}
     volumes:
       - ./infrastructure/mock-mercadolibre:/lab:ro
-      - ./packages/integrations/mercadolibre:/adapter:ro
+      - ./packages/integrations/mercadolibre:/workspace/packages/integrations/mercadolibre:ro
   worker:
     environment:
       SIM_BASE_URL: http://wiremock:8080
       DATABASE_URL: postgresql://lumaes_app:${APP_DB_PASSWORD:?}@postgres:5432/lumaes
     volumes:
-      - ./packages/integrations/mercadolibre:/adapter:ro
+      - ./packages/integrations/mercadolibre:/workspace/packages/integrations/mercadolibre:ro
       - ./infrastructure/mock-mercadolibre:/lab:ro
   web:
     environment:
+      SIM_BASE_URL: http://wiremock:8080
       SIM_KEY: ${SIM_KEY:?}
   localhost:
     environment:

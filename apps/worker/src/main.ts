@@ -2,15 +2,16 @@ import { writeFile, rename } from 'node:fs/promises';
 import { Worker } from 'bullmq';
 import { queueName, type LabJob } from '@lumaes/contracts';
 import { openDatabase } from '@lumaes/database';
-import { databaseUrl, readConfig } from '@lumaes/config';
+import { databaseUrl, readConfig, checkJob } from '@lumaes/config';
 import { log } from '@lumaes/shared';
 
 const config = readConfig();
-const db = process.env.SIM_BASE_URL ? openDatabase(databaseUrl()) : undefined;
-const modulePath = '/adapter/automation.mjs';
+const db = config.simulation ? openDatabase(databaseUrl()) : undefined;
+const modulePath = '/workspace/packages/integrations/mercadolibre/automation.mjs';
 const worker = new Worker<LabJob>(
   queueName,
   async (job) => {
+    checkJob(job.data.scope);
     if (job.name === 'sale' && 'run' in job.data && db) {
       const { processSale } = await import(modulePath);
       return processSale(job.data, db);
@@ -33,6 +34,7 @@ const worker = new Worker<LabJob>(
     return { processed: true };
   },
   {
+    prefix: config.prefix,
     connection: { ...config.redis, maxRetriesPerRequest: null },
     concurrency: 2,
   },

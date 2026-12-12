@@ -13,7 +13,7 @@ $envFile='.env'
 $composeArgs=@('-p','lumaes-manager','-f','compose.yaml')
 if ($Environment -eq 'testing') {
   $envFile='.env.testing'
-  $composeArgs=@('-p','lumaes-manager-test','-f','compose.yaml','-f','infrastructure/docker/compose.testing.yaml')
+  $composeArgs=@('-p','lumaes-manager-test-f03','-f','compose.yaml','-f','infrastructure/docker/compose.testing.yaml')
 }
 
 function Compose {
@@ -47,6 +47,19 @@ function Test-Ports {
 }
 try {
   if ($Action -in 'start','validate') { Initialize-Settings }
+  if ($Action -eq 'test' -and $Environment -ne 'testing') { throw 'Pruebas solo en testing' }
+  if ($Environment -eq 'testing' -and $Action -in 'backup','restore') { throw 'Respaldos solo en development' }
+  $settings=Get-Content -LiteralPath $envFile
+  foreach ($name in 'APP_ENV','ML_MODE','APP_DB_PASSWORD','MIGRATION_PASSWORD','REDIS_PASSWORD','POSTGRES_PASSWORD','SIM_KEY') {
+    if (Test-Path "Env:$name") { throw 'No se admiten sustituciones de configuración del proceso' }
+  }
+  $names=@($settings | Where-Object { $_ -match '^[A-Z_]+=' } | ForEach-Object { ($_ -split '=',2)[0] })
+  if (@($names | Sort-Object -Unique).Count -ne $names.Count) { throw 'Variables duplicadas' }
+  if ((@($settings -cmatch '^APP_ENV=') -join '') -cne "APP_ENV=$Environment" -or
+      (@($settings -cmatch '^ML_MODE=') -join '') -cne 'ML_MODE=disabled' -or
+      @($settings -cnotmatch '^(#.*|\s*|(APP_ENV|ML_MODE|POSTGRES_PASSWORD|MIGRATION_PASSWORD|APP_DB_PASSWORD|REDIS_PASSWORD|SIM_KEY)=[A-Za-z0-9_-]+)$').Count) {
+    throw 'Configuración local incompatible'
+  }
   switch ($Action) {
     'validate' { Compose config --quiet; Test-Ports }
     'start' {

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
-  denyIfLabDisabled,
+  guardLab,
   parseDispatchParam,
   parseInstructionStatusParam,
   parsePersonalizedParam,
@@ -11,7 +11,7 @@ import { loadLabOrders } from '../../../../lib/lab-client';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const denied = denyIfLabDisabled();
+  const denied = await guardLab();
   if (denied) return denied;
 
   const url = new URL(request.url);

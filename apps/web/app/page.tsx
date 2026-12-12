@@ -1,3 +1,4 @@
+import { requireAdmin } from '../lib/admin-session';
 import { AppShell } from '../components/AppShell';
 import { DashboardClient } from '../components/DashboardClient';
 import { buildOperationStatus } from '../lib/dashboard';
@@ -12,6 +13,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function StatusPage() {
+  await requireAdmin();
   const appEnv = currentAppEnv();
   const labEnabled = isLabAuthorizedEnv();
 

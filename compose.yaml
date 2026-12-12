@@ -11,6 +11,7 @@ x-app: &app
   <<: *service
   image: lumaes-manager-app:0.1.0
 x-env: &env
+  RESOURCE_ENV: development
   APP_ENV: ${APP_ENV:?}
   ML_MODE: ${ML_MODE:?}
 x-probe: &probe
@@ -79,7 +80,7 @@ services:
       api: {condition: service_healthy}
     healthcheck:
       <<: *probe
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
   localhost:
     <<: *app
     networks: [private, local]
@@ -93,6 +94,7 @@ services:
     networks: [private]
     profiles: [tools]
     environment:
+      <<: *env
       DATABASE_URL: postgresql://lumaes_migrate:${MIGRATION_PASSWORD:?}@postgres:5432/lumaes
     command: ["pnpm","--filter","@lumaes/database","migrate"]
 networks:

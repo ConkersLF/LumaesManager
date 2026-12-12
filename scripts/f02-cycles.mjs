@@ -1,5 +1,6 @@
 // Run only in a disposable Compose project with the simulation overlay.
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -14,11 +15,26 @@ assert.equal(process.env.SIM_BASE_URL, 'http://wiremock:8080');
 assert.equal(process.env.F02_DISPOSABLE, 'yes');
 assert(process.env.SIM_KEY);
 const local = 'http://127.0.0.1:3001';
+const require = createRequire(import.meta.url);
+const { databaseUrl, requireTesting } = require('../packages/config/dist/index.js');
+const { openDatabase } = require('../packages/database/dist/index.js');
+const { hashPassword, ownerBusiness, ownerRole } = require('../packages/database/dist/admin.js');
+requireTesting();
+const db = openDatabase(databaseUrl());
+const login = 'cycles-' + randomUUID();
+const password = randomUUID();
+const role = await db.role.upsert({where:{code:ownerRole},create:{code:ownerRole},update:{}});
+const user = await db.user.create({data:{login,active:true,businessId:ownerBusiness,
+  passwordHash:await hashPassword(password),roles:{create:{roleId:role.id}}},select:{id:true}});
+const auth = await fetch('http://api:3001/auth/login',{method:'POST',redirect:'error',
+  headers:{'content-type':'application/json','x-lumaes-action':'1'},body:JSON.stringify({login,password})});
+assert.equal(auth.status,200);
+const cookie = auth.headers.get('set-cookie').split(';')[0];
 const lab = { 'x-lab-key': process.env.SIM_KEY };
 async function request(path, body, headers = {}) {
   const r = await fetch(local + path, {
     method: body ? 'POST' : 'GET', redirect: 'error',
-    headers: { ...headers, 'content-type': 'application/json' },
+    headers: { ...headers, cookie, 'x-lumaes-action':'1', 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
   assert(r.ok, 'HTTP ' + r.status);
@@ -74,6 +90,7 @@ async function batch(start, size) {
     }));
   }
 }
+try {
 const stub = await fetch('http://wiremock:8080/__admin/mappings', {
   method:'POST', redirect:'error', headers:{'content-type':'application/json'},
   body:JSON.stringify({
@@ -85,3 +102,8 @@ assert(stub.ok);
 if (mode === 'cold') {
   for (let i=0;i<n;i++) await batch(i,1);
 } else await batch(0,n);
+
+} finally {
+  await db.user.update({where:{id:user.id},data:{active:false}});
+  await db.$disconnect();
+}

@@ -97,8 +97,11 @@ describe('Proyección de demostración F4', () => {
   });
 
   it('restringe el acceso de laboratorio exclusivamente a development y testing', () => {
-    expect(isLabAuthorizedEnv({ APP_ENV: 'development' })).toBe(true);
-    expect(isLabAuthorizedEnv({ APP_ENV: 'testing' })).toBe(true);
+    const lab = { ML_MODE: 'disabled', SIM_BASE_URL: 'http://wiremock:8080', SIM_KEY: 'fixture' };
+    expect(isLabAuthorizedEnv({ APP_ENV: 'development' })).toBe(false);
+    expect(isLabAuthorizedEnv({ ...lab, APP_ENV: 'development', RESOURCE_ENV: 'development' })).toBe(true);
+    expect(isLabAuthorizedEnv({ APP_ENV: 'testing' })).toBe(false);
+    expect(isLabAuthorizedEnv({ ...lab, APP_ENV: 'testing', RESOURCE_ENV: 'testing' })).toBe(true);
     expect(isLabAuthorizedEnv({ APP_ENV: 'production' })).toBe(false);
     expect(isLabAuthorizedEnv({})).toBe(false);
   });

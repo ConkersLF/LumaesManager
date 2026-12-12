@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { denyIfLabDisabled, validateSameOrigin } from '../../../../lib/bff-guards';
+import { guardLab, validateSameOrigin } from '../../../../lib/bff-guards';
 import { triggerLabScenarioRun } from '../../../../lib/lab-client';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  const denied = denyIfLabDisabled();
+  const denied = await guardLab();
   if (denied) return denied;
 
   const originError = validateSameOrigin(request);

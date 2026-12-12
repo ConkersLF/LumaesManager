@@ -1,3 +1,4 @@
+import { requireOperation, simulatorOrigin } from '../../config/dist/index.js';
 export interface Sale { id:string; status:string; lines: {sku:string; units:number; variation:string}[] }
 export interface Channel {
   sale():Promise<Sale>;
@@ -11,8 +12,8 @@ export class ChannelError extends Error {
   get recoverable(){return [0,429,500,502,503,504].includes(this.status)}
 }
 export function endpoint(env:NodeJS.ProcessEnv) {
-  if(!['development','testing'].includes(env.APP_ENV??'') || env.ML_MODE!=='disabled' || env.SIM_BASE_URL!=='http://wiremock:8080') throw Error('Destino de simulación inválido');
-  return env.SIM_BASE_URL;
+  requireOperation('adapter',env);
+  return simulatorOrigin;
 }
 export function adapter(run:string,env=process.env,http=fetch):Channel {
   if(!/^[a-zA-Z0-9-]{1,80}$/.test(run)) throw Error('Identificador inválido');

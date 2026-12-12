@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
 import { LabWorkbench } from '../../components/LabWorkbench';
@@ -11,6 +12,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function LaboratorioPage() {
+  await requireAdmin();
   if (!isLabAuthorizedEnv()) {
     notFound();
   }

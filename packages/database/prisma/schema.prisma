@@ -24,6 +24,8 @@ model User {
  business Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
  login String @unique
  active Boolean @default(false)
+ passwordHash String?
+ sessions AdminSession[]
  roles UserRole[]
 }
 
@@ -179,4 +181,17 @@ model LabGuide {
 model LabListingRule {
   id String @id
   rule Json
+}
+
+model AdminSession {
+ digest String @id @db.Char(64)
+ userId String @db.Uuid
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ scope String
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ idleUntil DateTime @db.Timestamptz(3)
+ expiresAt DateTime @db.Timestamptz(3)
+ revokedAt DateTime? @db.Timestamptz(3)
+ @@index([userId, revokedAt])
+ @@index([expiresAt])
 }

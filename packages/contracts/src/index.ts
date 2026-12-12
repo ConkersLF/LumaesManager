@@ -9,4 +9,4 @@ export interface Readiness {
   version: string;
 }
 
-export type LabJob = Probe | {run: string; resource: string; accountId: string};
+export type LabJob = { scope: string } & (Probe | {run: string; resource: string; accountId: string});

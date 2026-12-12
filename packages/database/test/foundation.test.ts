@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openDatabase } from '../src';
-import { readConfig, databaseUrl } from '../../config/src';
+import { readConfig, databaseUrl, requireTesting } from '../../config/src';
 
+requireTesting();
 const db = openDatabase(databaseUrl());
 const businessId = randomUUID();
 const accountId = randomUUID();

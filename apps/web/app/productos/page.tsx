@@ -1,3 +1,4 @@
+import { requireAdmin } from '../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
 import { ProductsWorkspace } from '../../components/ProductsWorkspace';
@@ -19,6 +20,7 @@ export default async function ProductosPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireAdmin();
   if (!isLabAuthorizedEnv()) {
     notFound();
   }

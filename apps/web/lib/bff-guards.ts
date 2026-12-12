@@ -1,3 +1,4 @@
+import { authRequest, sameOrigin } from './admin-session';
 import { NextResponse } from 'next/server';
 import type {
   DispatchFilter,
@@ -46,34 +47,16 @@ export function denyIfLabDisabled(): NextResponse | null {
   return null;
 }
 
+export async function guardLab() {
+  const denied = denyIfLabDisabled();
+  if (denied) return denied;
+  const response = await authRequest('session');
+  return response.ok ? null : NextResponse.json({ error: 'Acceso restringido.' },
+    { status:response.status, headers:{'cache-control':'no-store'} });
+}
+
 export function validateSameOrigin(request: Request): NextResponse | null {
-  const originHeader = request.headers.get('origin');
-  const hostHeader = request.headers.get('host');
-
-  if (!originHeader) {
-    // Solicitudes de servidor o herramientas locales sin Origin requieren fetch same-origin explícito si viene sec-fetch-site.
-    const fetchSite = request.headers.get('sec-fetch-site');
-    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-      return NextResponse.json(
-        { error: 'Origen no permitido para operaciones del laboratorio.' },
-        { status: 403 },
-      );
-    }
-    return null;
-  }
-
-  try {
-    const originUrl = new URL(originHeader);
-    if (!hostHeader || originUrl.host !== hostHeader) {
-      return NextResponse.json(
-        { error: 'Origen no autorizado.' },
-        { status: 403 },
-      );
-    }
-  } catch {
-    return NextResponse.json({ error: 'Origen inválido.' }, { status: 400 });
-  }
-  return null;
+  return sameOrigin(request) ? null : NextResponse.json({ error:'Origen no autorizado.' },{status:403});
 }
 
 export function parseQueueParam(raw: string | null): OrdersViewQueue {
