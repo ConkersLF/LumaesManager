@@ -238,3 +238,37 @@ model FixtureAudit {
  attempt String? @db.Uuid
  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }
+
+model FixtureInbox {
+ id String @id @db.Uuid
+ provider String
+ environment String
+ synthetic Boolean
+ application Int
+ seller Int
+ event String
+ topic String
+ resource String
+ action String
+ sent DateTime @db.Timestamptz(3)
+ reported DateTime @db.Timestamptz(3)
+ delivery Int
+ received DateTime @default(now()) @db.Timestamptz(3)
+ duplicates Int @default(0)
+ status String @default("PENDING")
+ attempts Int @default(0)
+ failures Int @default(0)
+ due DateTime @default(now()) @db.Timestamptz(3)
+ owner String? @db.Uuid
+ error String?
+ finished DateTime? @db.Timestamptz(3)
+ effect FixtureEffect?
+ @@unique([provider,environment,application,seller,topic,event,resource,action])
+ @@index([status,due])
+}
+
+model FixtureEffect {
+ id String @id @db.Uuid
+ applied DateTime @default(now()) @db.Timestamptz(3)
+ receipt FixtureInbox @relation(fields:[id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}

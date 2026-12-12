@@ -13,4 +13,12 @@ export function proxy(request: NextRequest) {
   response.headers.set('Cache-Control','private, no-store');
   return response;
 }
-export const config = { matcher:['/','/pedidos/:path*','/productos/:path*','/laboratorio/:path*'] };
+export const config = {
+  matcher: [
+    '/',
+    '/pedidos/:path*',
+    '/productos/:path*',
+    '/integracion/:path*',
+    '/laboratorio/:path*',
+  ],
+};

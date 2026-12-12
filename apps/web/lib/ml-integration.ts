@@ -1,0 +1,673 @@
+import { formatMexicoDateTime, type StatusMeta } from './format';
+
+export const ML_CONNECTION_STATUSES = [
+  'DISCONNECTED',
+  'CONNECTED',
+  'REFRESH_REQUIRED',
+  'REFRESHING',
+  'REFRESH_UNCERTAIN',
+  'REAUTHORIZATION_REQUIRED',
+  'REVOKED',
+  'DISABLED',
+  'ERROR',
+] as const;
+
+export type MlConnectionStatus = (typeof ML_CONNECTION_STATUSES)[number];
+
+export type MlViewKind =
+  | 'LOADING'
+  | MlConnectionStatus
+  | 'NO_VAULT'
+  | 'UNAUTHENTICATED'
+  | 'FORBIDDEN'
+  | 'UNAVAILABLE'
+  | 'UNKNOWN';
+
+export interface MlConnectionSummaryMinimal {
+  hasRow: false;
+  status: 'DISCONNECTED';
+  reauthorize: false;
+  commercial: false;
+}
+
+export interface MlConnectionSummaryWithRow {
+  hasRow: true;
+  status: MlConnectionStatus;
+  provider: 'oauthfake';
+  environment: 'testing';
+  seller: number;
+  authorizedAt: string;
+  renewedAt: string | null;
+  expiresAt: string;
+  reviewAt: string;
+  scope: string;
+  error: string | null;
+  endedAt: string | null;
+  reauthorize: boolean;
+  commercial: false;
+}
+
+export type MlConnectionSummary =
+  | MlConnectionSummaryMinimal
+  | MlConnectionSummaryWithRow;
+
+export type MlParsedSummaryResult =
+  | { ok: true; summary: MlConnectionSummary }
+  | {
+      ok: false;
+      reason:
+        | 'empty'
+        | 'invalid_json'
+        | 'invalid_contract'
+        | 'incompatible_commercial'
+        | 'unknown_status';
+    };
+
+export type MlParsedStartResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: 'empty' | 'invalid_json' | 'invalid_shape' | 'invalid_url' };
+
+export const FIXED_OAUTH_START_ORIGIN = 'http://oauthfake:8080';
+export const FIXED_OAUTH_START_PATH = '/authorization';
+
+const KNOWN_STATUS_SET = new Set<string>(ML_CONNECTION_STATUSES);
+const REAUTHORIZE_ELIGIBLE_SET = new Set<MlConnectionStatus>([
+  'REFRESH_UNCERTAIN',
+  'REAUTHORIZATION_REQUIRED',
+  'REVOKED',
+]);
+
+const ROW_FIELD_KEYS = [
+  'provider',
+  'environment',
+  'seller',
+  'authorizedAt',
+  'renewedAt',
+  'expiresAt',
+  'reviewAt',
+  'scope',
+  'error',
+  'endedAt',
+] as const;
+
+const ALLOWED_SUMMARY_KEYS = new Set<string>([
+  'status',
+  'reauthorize',
+  'commercial',
+  ...ROW_FIELD_KEYS,
+]);
+
+const ISO_UTC_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const SAFE_SCOPE_PATTERN = /^[a-z0-9_.:-]{1,32}$/i;
+
+const ALLOWED_ERROR_CATEGORIES: Record<string, string> = {
+  abandoned: 'abandoned · Reserva de renovación expirada sin confirmación',
+  crypto: 'crypto · Fallo criptográfico o anillo de claves incompleto',
+  timeout: 'timeout · Tiempo de espera agotado al contactar al proveedor ficticio',
+  transport: 'transport · Error de transporte con el proveedor ficticio',
+  invalid_client: 'invalid_client · Credenciales de cliente rechazadas',
+  confirmed_revocation:
+    'confirmed_revocation · Revocación explícita confirmada en el proveedor ficticio',
+  permissions: 'permissions · Alcance o permisos incompatibles',
+  invalid_grant:
+    'invalid_grant · Token rechazado o expirado (no constituye prueba de revocación)',
+  bad_request: 'bad_request · Solicitud rechazada por el proveedor ficticio',
+  rate_limit: 'rate_limit · Límite temporal de solicitudes en el proveedor ficticio',
+  provider_unavailable: 'provider_unavailable · Proveedor ficticio temporalmente indisponible',
+  malformed: 'malformed · Respuesta inválida del proveedor ficticio',
+  identity_or_rotation:
+    'identity_or_rotation · Identidad de vendedor o rotación de credenciales inválida',
+  persistence: 'persistence · No se pudo confirmar el guardado tras recibir respuesta',
+};
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function isValidIsoUtcString(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_UTC_PATTERN.test(value)) {
+    return false;
+  }
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) {
+    return false;
+  }
+  return new Date(ms).toISOString().slice(0, 10) === value.slice(0, 10);
+}
+
+/**
+ * Valida estrictamente el resumen JSON devuelto por `/auth/mercadolibre/connection`.
+ * Rechaza conversiones implícitas, campos privados inesperados, estados desconocidos
+ * y cualquier valor `commercial !== false`.
+ */
+export function parseConnectionSummaryText(rawText: string): MlParsedSummaryResult {
+  if (!rawText.trim()) {
+    return { ok: false, reason: 'empty' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, reason: 'invalid_json' };
+  }
+
+  if (!isPlainRecord(parsed)) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  const keys = Object.keys(parsed);
+  if (keys.some((key) => !ALLOWED_SUMMARY_KEYS.has(key))) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (parsed.commercial !== false) {
+    return { ok: false, reason: 'incompatible_commercial' };
+  }
+
+  if (typeof parsed.status !== 'string' || !KNOWN_STATUS_SET.has(parsed.status)) {
+    return { ok: false, reason: 'unknown_status' };
+  }
+  const status = parsed.status as MlConnectionStatus;
+
+  if (typeof parsed.reauthorize !== 'boolean') {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+  const reauthorize = parsed.reauthorize;
+
+  if (reauthorize && !REAUTHORIZE_ELIGIBLE_SET.has(status)) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  const hasAnyRowKey = ROW_FIELD_KEYS.some((key) => parsed[key] !== undefined);
+  if (!hasAnyRowKey) {
+    if (status !== 'DISCONNECTED' || reauthorize) {
+      return { ok: false, reason: 'invalid_contract' };
+    }
+    return {
+      ok: true,
+      summary: {
+        hasRow: false,
+        status: 'DISCONNECTED',
+        reauthorize: false,
+        commercial: false,
+      },
+    };
+  }
+
+  if (ROW_FIELD_KEYS.some((key) => parsed[key] === undefined)) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (parsed.provider !== 'oauthfake' || parsed.environment !== 'testing') {
+    return { ok: false, reason: 'incompatible_commercial' };
+  }
+
+  if (
+    typeof parsed.seller !== 'number' ||
+    !Number.isSafeInteger(parsed.seller) ||
+    parsed.seller < 1
+  ) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (typeof parsed.scope !== 'string' || !SAFE_SCOPE_PATTERN.test(parsed.scope)) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (
+    !isValidIsoUtcString(parsed.authorizedAt) ||
+    !isValidIsoUtcString(parsed.expiresAt) ||
+    !isValidIsoUtcString(parsed.reviewAt)
+  ) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (parsed.renewedAt !== null && !isValidIsoUtcString(parsed.renewedAt)) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (parsed.endedAt !== null && !isValidIsoUtcString(parsed.endedAt)) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (parsed.error !== null && typeof parsed.error !== 'string') {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  const authorizedMs = Date.parse(parsed.authorizedAt);
+  const expiresMs = Date.parse(parsed.expiresAt);
+  const reviewMs = Date.parse(parsed.reviewAt);
+
+  if (expiresMs <= authorizedMs || reviewMs > expiresMs) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (status === 'CONNECTED' && parsed.endedAt !== null) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  if (status === 'DISCONNECTED' && parsed.endedAt === null) {
+    return { ok: false, reason: 'invalid_contract' };
+  }
+
+  return {
+    ok: true,
+    summary: {
+      hasRow: true,
+      status,
+      provider: 'oauthfake',
+      environment: 'testing',
+      seller: parsed.seller,
+      authorizedAt: parsed.authorizedAt,
+      renewedAt: parsed.renewedAt,
+      expiresAt: parsed.expiresAt,
+      reviewAt: parsed.reviewAt,
+      scope: parsed.scope,
+      error: parsed.error,
+      endedAt: parsed.endedAt,
+      reauthorize,
+      commercial: false,
+    },
+  };
+}
+
+/**
+ * Valida en memoria que la URL de inicio OAuth apunte exactamente al origen y ruta
+ * fijos del proveedor ficticio (`http://oauthfake:8080/authorization?...`), sin
+ * credenciales embebidas ni fragmentos, preservando intacta la consulta del servidor.
+ */
+export function validateFixedOAuthStartUrl(rawUrl: string): string | null {
+  if (
+    !rawUrl ||
+    // eslint-disable-next-line no-control-regex
+    /[\s\x00-\x1f\x7f\\]/.test(rawUrl) ||
+    !rawUrl.startsWith(`${FIXED_OAUTH_START_ORIGIN}${FIXED_OAUTH_START_PATH}?`)
+  ) {
+    return null;
+  }
+
+  const queryStart = rawUrl.indexOf('?');
+  if (queryStart <= 0 || rawUrl.slice(0, queryStart).includes('@')) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+
+  if (
+    parsed.protocol !== 'http:' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    parsed.origin !== FIXED_OAUTH_START_ORIGIN ||
+    parsed.host !== 'oauthfake:8080' ||
+    parsed.pathname !== FIXED_OAUTH_START_PATH ||
+    parsed.hash !== '' ||
+    parsed.search.length <= 1
+  ) {
+    return null;
+  }
+
+  return rawUrl;
+}
+
+/**
+ * Valida la respuesta JSON de `POST /auth/mercadolibre/start`.
+ * El contrato válido entrega únicamente la propiedad `url`.
+ */
+export function validateOAuthStartResponseText(rawText: string): MlParsedStartResult {
+  if (!rawText.trim()) {
+    return { ok: false, reason: 'empty' };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return { ok: false, reason: 'invalid_json' };
+  }
+
+  if (!isPlainRecord(parsed)) {
+    return { ok: false, reason: 'invalid_shape' };
+  }
+
+  const keys = Object.keys(parsed);
+  if (keys.length !== 1 || keys[0] !== 'url' || typeof parsed.url !== 'string') {
+    return { ok: false, reason: 'invalid_shape' };
+  }
+
+  const validUrl = validateFixedOAuthStartUrl(parsed.url);
+  if (!validUrl) {
+    return { ok: false, reason: 'invalid_url' };
+  }
+
+  return { ok: true, url: validUrl };
+}
+
+/**
+ * Sanea categorías de error mediante lista permitida explícita del servicio de custodia.
+ * Nunca expone texto arbitrario ni detalles crudos del servidor.
+ */
+export function sanitizeErrorCategory(
+  rawCategory: string | null | undefined,
+): { key: string; label: string; isKnown: boolean } | null {
+  if (!rawCategory) {
+    return null;
+  }
+  const normalized = rawCategory.trim();
+  if (Object.prototype.hasOwnProperty.call(ALLOWED_ERROR_CATEGORIES, normalized)) {
+    return {
+      key: normalized,
+      label: ALLOWED_ERROR_CATEGORIES[normalized],
+      isKnown: true,
+    };
+  }
+  return {
+    key: 'unclassified',
+    label: 'Categoría no clasificada (omitida por seguridad)',
+    isKnown: false,
+  };
+}
+
+export function isHistoricalConnection(summary: MlConnectionSummary | null): boolean {
+  if (!summary || !summary.hasRow) {
+    return false;
+  }
+  return (
+    summary.status === 'DISCONNECTED' ||
+    summary.status === 'REVOKED' ||
+    summary.endedAt !== null
+  );
+}
+
+export interface MlDerivedActions {
+  canRefresh: boolean;
+  canAuthorize: boolean;
+  authorizeLabel: 'Autorizar prueba' | 'Reautorizar prueba';
+  canDisconnect: boolean;
+  showDetailsGrid: boolean;
+  isHistorical: boolean;
+  custodyAvailable: boolean | null;
+}
+
+export function deriveConnectionCapabilities(
+  summary: MlConnectionSummary | null,
+  viewKind: MlViewKind,
+): MlDerivedActions {
+  if (
+    viewKind === 'LOADING' ||
+    viewKind === 'NO_VAULT' ||
+    viewKind === 'UNAUTHENTICATED' ||
+    viewKind === 'FORBIDDEN' ||
+    viewKind === 'UNAVAILABLE' ||
+    viewKind === 'UNKNOWN' ||
+    !summary
+  ) {
+    return {
+      canRefresh:
+        viewKind === 'NO_VAULT' || viewKind === 'UNAVAILABLE' || viewKind === 'UNKNOWN',
+      canAuthorize: false,
+      authorizeLabel: 'Autorizar prueba',
+      canDisconnect: false,
+      showDetailsGrid: false,
+      isHistorical: false,
+      custodyAvailable: viewKind === 'NO_VAULT' ? false : null,
+    };
+  }
+
+  const isHistorical = isHistoricalConnection(summary);
+  const canAuthorizeInitial = summary.status === 'DISCONNECTED';
+  const canReauthorize =
+    REAUTHORIZE_ELIGIBLE_SET.has(summary.status) && summary.reauthorize === true;
+
+  const canDisconnect =
+    summary.hasRow &&
+    summary.status !== 'DISCONNECTED' &&
+    summary.endedAt === null;
+
+  const canDisconnectHistoricalRevoked =
+    summary.hasRow && summary.status === 'REVOKED';
+
+  return {
+    canRefresh: true,
+    canAuthorize: canAuthorizeInitial || canReauthorize,
+    authorizeLabel: canAuthorizeInitial ? 'Autorizar prueba' : 'Reautorizar prueba',
+    canDisconnect: canDisconnect || canDisconnectHistoricalRevoked,
+    showDetailsGrid: true,
+    isHistorical,
+    custodyAvailable: true,
+  };
+}
+
+export interface MlViewPresentation {
+  title: string;
+  badgeLabel: string;
+  tone: StatusMeta['tone'];
+  description: string;
+  alert: { tone: 'warning' | 'danger' | 'info'; title: string; text: string } | null;
+}
+
+export function getConnectionViewMeta(
+  viewKind: MlViewKind,
+  summary: MlConnectionSummary | null,
+  failedActionContext: 'get' | 'start' | 'disconnect' | null = null,
+): MlViewPresentation {
+  switch (viewKind) {
+    case 'LOADING':
+      return {
+        title: 'Consultando conexión…',
+        badgeLabel: 'Cargando',
+        tone: 'neutral',
+        description:
+          'Consultando el estado actual en el BFF para el perfil de pruebas.',
+        alert: null,
+      };
+    case 'NO_VAULT':
+      return {
+        title: 'Custodia no disponible',
+        badgeLabel: 'No disponible',
+        tone: 'neutral',
+        description:
+          'El componente de custodia no está habilitado en este servidor. No es posible confirmar vinculación ni iniciar autorizaciones persistentes desde esta vista.',
+        alert: {
+          tone: 'warning',
+          title: 'Sin overlay de custodia (HTTP 404)',
+          text: 'Esta respuesta no equivale a una cuenta desconectada. Aunque un flujo de inicio/retorno sin custodia descarte credenciales, la pantalla no ofrecerá autorización hasta habilitar la custodia.',
+        },
+      };
+    case 'UNAUTHENTICATED':
+      return {
+        title: 'Sesión administrativa requerida',
+        badgeLabel: 'Sesión expirada',
+        tone: 'neutral',
+        description:
+          'Tu sesión administrativa no está vigente o fue revocada. Se limpiaron los datos previos de la vista.',
+        alert: {
+          tone: 'warning',
+          title: 'Autenticación requerida (HTTP 401)',
+          text: 'Inicia sesión nuevamente desde el acceso administrativo para consultar o gestionar la integración de prueba.',
+        },
+      };
+    case 'FORBIDDEN':
+      return {
+        title: 'Acceso no autorizado',
+        badgeLabel: 'Restringido',
+        tone: 'danger',
+        description:
+          'Esta operación fue rechazada para la sesión, rol u origen actuales.',
+        alert: {
+          tone: 'danger',
+          title: 'Operación denegada (HTTP 403)',
+          text: 'Las acciones sobre esta integración permanecen deshabilitadas para el perfil u origen actuales.',
+        },
+      };
+    case 'UNAVAILABLE':
+      return {
+        title: 'No se pudo consultar la conexión',
+        badgeLabel: 'No verificada',
+        tone: 'warning',
+        description:
+          failedActionContext === 'disconnect'
+            ? 'No fue posible confirmar si la desvinculación local se completó debido a un fallo del servicio o transporte.'
+            : failedActionContext === 'start'
+              ? 'No se recibió confirmación del inicio de autorización de prueba.'
+              : 'El servicio no está disponible o falló la comunicación temporalmente. No se muestran datos obsoletos.',
+        alert: {
+          tone: 'warning',
+          title: 'Consulta requerida antes de reintentar',
+          text:
+            failedActionContext === 'disconnect' || failedActionContext === 'start'
+              ? 'Usa «Actualizar estado» (solo lectura GET) para verificar la situación real en custodia antes de decidir otra acción. No se repiten solicitudes automáticamente.'
+              : 'Pulsa «Actualizar estado» cuando el servicio esté disponible para obtener el resumen actual.',
+        },
+      };
+    case 'UNKNOWN':
+      return {
+        title: 'Respuesta no verificable',
+        badgeLabel: 'No verificado',
+        tone: 'warning',
+        description:
+          'La respuesta recibida no coincide con el contrato esperado o reportó una naturaleza incompatible.',
+        alert: {
+          tone: 'danger',
+          title: 'Contrato no verificable · mutaciones bloqueadas',
+          text: 'Por seguridad no se representa ninguna cuenta vinculada y las acciones permanecen bloqueadas hasta obtener un resumen GET válido.',
+        },
+      };
+    case 'DISCONNECTED': {
+      const historical = isHistoricalConnection(summary);
+      return {
+        title: 'Sin cuenta vinculada',
+        badgeLabel: 'Desconectada',
+        tone: 'neutral',
+        description: historical
+          ? 'La autorización de prueba anterior se desvinculó localmente. Las fechas conservadas son solo referencia histórica y no acreditan una conexión activa.'
+          : 'No hay autorización de prueba almacenada. La custodia está disponible si deseas iniciar una autorización ficticia.',
+        alert: null,
+      };
+    }
+    case 'CONNECTED':
+      return {
+        title: 'Cuenta de prueba vinculada',
+        badgeLabel: 'Conectada · Ficticia',
+        tone: 'success',
+        description:
+          'La autorización de prueba está almacenada en custodia ficticia. No permite operar en Mercado Libre real ni vincula una cuenta comercial.',
+        alert: null,
+      };
+    case 'REFRESH_REQUIRED':
+      return {
+        title: 'Renovación pendiente',
+        badgeLabel: 'Pendiente',
+        tone: 'warning',
+        description:
+          'La revisión programada ya venció al momento de la consulta. Espera al proceso automático de renovación en segundo plano.',
+        alert: null,
+      };
+    case 'REFRESHING':
+      return {
+        title: 'Renovando credenciales',
+        badgeLabel: 'En proceso',
+        tone: 'info',
+        description:
+          'Existe un intento de renovación reservado actualmente. No inicies una renovación adicional.',
+        alert: {
+          tone: 'info',
+          title: 'Renovación en curso',
+          text: 'Puedes consultar nuevamente en unos segundos con «Actualizar estado». Si decides desvincular ahora, se invalidará el trabajo en curso y las credenciales locales.',
+        },
+      };
+    case 'REFRESH_UNCERTAIN':
+      return {
+        title: 'Renovación incierta',
+        badgeLabel: 'Requiere atención',
+        tone: 'warning',
+        description:
+          'El resultado del último intercambio automático fue incierto. El servicio no repetirá automáticamente esta versión de credenciales.',
+        alert: {
+          tone: 'warning',
+          title: 'Acción recomendada',
+          text: summary?.reauthorize
+            ? 'Inicia una nueva autorización de prueba o desvincula localmente si deseas descartar el registro. No existe renovación manual.'
+            : 'Consulta el diagnóstico saneado o realiza la baja local si deseas limpiar el registro.',
+        },
+      };
+    case 'REAUTHORIZATION_REQUIRED':
+      return {
+        title: 'Requiere nueva autorización',
+        badgeLabel: 'Reautorizar',
+        tone: 'warning',
+        description:
+          'Las credenciales ficticias actuales ya no son utilizables. Un error invalid_grant no constituye por sí solo prueba de revocación definitiva.',
+        alert: {
+          tone: 'warning',
+          title: 'Acción recomendada',
+          text: summary?.reauthorize
+            ? 'Consulta la categoría saneada en Diagnóstico e inicia una nueva autorización de prueba o desvincula localmente.'
+            : 'Consulta la categoría saneada en Diagnóstico o realiza la baja local si deseas limpiar el registro.',
+        },
+      };
+    case 'REVOKED':
+      return {
+        title: 'Autorización revocada en simulación',
+        badgeLabel: 'Revocada',
+        tone: 'danger',
+        description:
+          'El emisor ficticio confirmó explícitamente la revocación. Se limpiaron las credenciales locales cifradas.',
+        alert: {
+          tone: 'danger',
+          title: 'Autorización finalizada en el proveedor ficticio',
+          text: summary?.reauthorize
+            ? 'Puedes iniciar una nueva autorización ficticia cuando corresponda o registrar la baja local de los datos restantes.'
+            : 'Puedes registrar la baja local de los datos restantes en custodia.',
+        },
+      };
+    case 'DISABLED':
+      return {
+        title: 'Integración deshabilitada',
+        badgeLabel: 'Deshabilitada',
+        tone: 'neutral',
+        description:
+          'El cliente o la configuración de prueba fue rechazada. No se ofrecerá autorización hasta corregir la configuración técnica.',
+        alert: {
+          tone: 'warning',
+          title: 'Configuración técnica requerida',
+          text: 'Revisa los parámetros del perfil de testing antes de intentar autorizar nuevamente. Si ya existe una fila local, puedes ejecutar la baja local.',
+        },
+      };
+    case 'ERROR':
+      return {
+        title: 'Requiere atención técnica',
+        badgeLabel: 'Error técnico',
+        tone: 'danger',
+        description:
+          'Se detectó un bloqueo técnico al operar con las credenciales en custodia. No se ofrece autorización por defecto.',
+        alert: {
+          tone: 'danger',
+          title: 'Revisión técnica necesaria',
+          text: 'Consulta la categoría saneada en Diagnóstico. Si existe una fila local, puedes desvincularla localmente mientras se corrige el bloqueo.',
+        },
+      };
+  }
+}
+
+export function formatIntegrationDate(
+  isoUtc: string | null | undefined,
+  nullText: string,
+): string {
+  if (isoUtc === null) {
+    return nullText;
+  }
+  if (isoUtc === undefined) {
+    return 'Sin registro';
+  }
+  return formatMexicoDateTime(isoUtc, 'Fecha inválida');
+}

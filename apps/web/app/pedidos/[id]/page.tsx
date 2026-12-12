@@ -1,6 +1,8 @@
+import { headers } from 'next/headers';
 import { requireAdmin } from '../../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../../components/AppShell';
+import { isMlIntegrationAuthorizedServer } from '../../../lib/ml-integration-server';
 import { OrderDetailClient } from '../../../components/OrderDetailClient';
 import {
   currentAppEnv,
@@ -32,17 +34,24 @@ export default async function PedidoDetallePage({
       : '';
   const returnTo = normalizedReturn ? `/pedidos?${normalizedReturn}` : '/pedidos';
 
-  const [detailRes, rulesRes] = await Promise.all([
+  const [detailRes, rulesRes, requestHeaders] = await Promise.all([
     loadLabOrderDetail(id),
     loadLabListingRules(),
+    headers(),
   ]);
+  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(requestHeaders);
 
   if (!detailRes.ok) {
     if (detailRes.notFound) {
       notFound();
     }
     return (
-      <AppShell appEnv={currentAppEnv()} labEnabled variant="orders">
+      <AppShell
+        appEnv={currentAppEnv()}
+        labEnabled
+        mlIntegrationEnabled={mlIntegrationEnabled}
+        variant="orders"
+      >
         <div
           role="alert"
           className="rounded-xl border border-rose-600/50 bg-rose-50 p-6 text-rose-950 dark:bg-rose-950/50 dark:text-rose-100"
@@ -61,7 +70,12 @@ export default async function PedidoDetallePage({
 
   const appEnv = currentAppEnv();
   return (
-    <AppShell appEnv={appEnv} labEnabled variant="orders">
+    <AppShell
+      appEnv={appEnv}
+      labEnabled
+      mlIntegrationEnabled={mlIntegrationEnabled}
+      variant="orders"
+    >
       <OrderDetailClient
         order={detailRes.result.data}
         source={detailRes.result.source}

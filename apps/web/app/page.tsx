@@ -1,7 +1,9 @@
+import { headers } from 'next/headers';
 import { requireAdmin } from '../lib/admin-session';
 import { AppShell } from '../components/AppShell';
 import { DashboardClient } from '../components/DashboardClient';
 import { buildOperationStatus } from '../lib/dashboard';
+import { isMlIntegrationAuthorizedServer } from '../lib/ml-integration-server';
 import {
   currentAppEnv,
   fetchApiReadiness,
@@ -16,6 +18,7 @@ export default async function StatusPage() {
   await requireAdmin();
   const appEnv = currentAppEnv();
   const labEnabled = isLabAuthorizedEnv();
+  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(await headers());
 
   const [ready, summaryRes, urgentRes] = await Promise.all([
     fetchApiReadiness().catch(() => undefined),
@@ -33,7 +36,12 @@ export default async function StatusPage() {
   });
 
   return (
-    <AppShell appEnv={operation.appEnv} labEnabled={labEnabled} variant="dashboard">
+    <AppShell
+      appEnv={operation.appEnv}
+      labEnabled={labEnabled}
+      mlIntegrationEnabled={mlIntegrationEnabled}
+      variant="dashboard"
+    >
       <DashboardClient
         labEnabled={labEnabled}
         initialOperation={operation}

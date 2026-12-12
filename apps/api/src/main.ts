@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { endpoint,registerInbox } from './inbox';
 import { AdminAuth } from './admin-auth';
 import { readJob } from './read-job';
 import { LabController } from './lab';
@@ -182,7 +183,12 @@ async function start() {
   );
   const { auth } = app.get(Dependencies);
   const server = adapter.getInstance();
-  server.addHook('onRequest', async (req,reply) => auth.guard(req,reply));
+  const synthetic=runtime.simulation && runtime.environment==='testing' && process.env.F07_PROFILE==='fixture';
+  server.addHook('onRequest', async (req,reply) => {
+    if(synthetic && req.method==='POST' && req.routeOptions.url===endpoint)return;
+    return auth.guard(req,reply);
+  });
+  if(synthetic)registerInbox(server,app.get(Dependencies).db);
   if (runtime.environment==='testing' && runtime.simulation && process.env.F05_SECRET) {
     if(process.env.VAULT_ACTIVE) server.route({method:['GET','POST'],url:'/auth/mercadolibre/connection',
       handler:async(_req,reply)=>reply.code(401).send()});

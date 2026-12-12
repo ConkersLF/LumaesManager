@@ -1,6 +1,8 @@
+import { headers } from 'next/headers';
 import { requireAdmin } from '../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
+import { isMlIntegrationAuthorizedServer } from '../../lib/ml-integration-server';
 import { LabWorkbench } from '../../components/LabWorkbench';
 import {
   currentAppEnv,
@@ -17,14 +19,21 @@ export default async function LaboratorioPage() {
     notFound();
   }
 
-  const [catalogRes, rulesRes] = await Promise.all([
+  const [catalogRes, rulesRes, requestHeaders] = await Promise.all([
     loadLabCatalog(),
     loadLabListingRules(),
+    headers(),
   ]);
   const appEnv = currentAppEnv();
+  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(requestHeaders);
 
   return (
-    <AppShell appEnv={appEnv} labEnabled variant="lab">
+    <AppShell
+      appEnv={appEnv}
+      labEnabled
+      mlIntegrationEnabled={mlIntegrationEnabled}
+      variant="lab"
+    >
       <LabWorkbench
         appEnv={appEnv}
         catalog={catalogRes.data}

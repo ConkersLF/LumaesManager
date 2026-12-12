@@ -9,7 +9,7 @@ interface NavItem {
   label: string;
   shortLabel: string;
   group: 'operation' | 'administration' | 'system';
-  icon: 'home' | 'orders' | 'products' | 'lab';
+  icon: 'home' | 'orders' | 'products' | 'integration' | 'lab';
   matchPrefix?: boolean;
 }
 
@@ -45,6 +45,15 @@ function SidebarIcon({ icon }: { icon: NavItem['icon'] }) {
       <svg {...common}>
         <path d="m12 3 8 9-8 9-8-9 8-9Z" />
         <path d="M12 8v8M8 12h8" />
+      </svg>
+    );
+  }
+  if (icon === 'integration') {
+    return (
+      <svg {...common}>
+        <path d="M10 8 13 5a4 4 0 0 1 6 6l-3 3" />
+        <path d="M14 16 11 19a4 4 0 0 1-6-6l3-3" />
+        <path d="m8 16 8-8" />
       </svg>
     );
   }
@@ -88,12 +97,14 @@ function SignOut() {
 export function AppShell({
   appEnv,
   labEnabled,
+  mlIntegrationEnabled = false,
   variant = 'default',
   children,
 }: {
   appEnv: string;
   labEnabled: boolean;
-  variant?: 'default' | 'orders' | 'dashboard' | 'products' | 'lab';
+  mlIntegrationEnabled?: boolean;
+  variant?: 'default' | 'orders' | 'dashboard' | 'products' | 'lab' | 'integration';
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -141,6 +152,18 @@ export function AppShell({
         icon: 'products',
         matchPrefix: true,
       },
+      ...(mlIntegrationEnabled
+        ? [
+            {
+              href: '/integracion/mercadolibre',
+              label: 'Integración Mercado Libre',
+              shortLabel: 'Integración',
+              group: 'system' as const,
+              icon: 'integration' as const,
+              matchPrefix: true,
+            },
+          ]
+        : []),
       {
         href: '/laboratorio',
         label: 'Laboratorio',
@@ -166,7 +189,8 @@ export function AppShell({
     variant === 'orders' ||
     variant === 'dashboard' ||
     variant === 'products' ||
-    variant === 'lab'
+    variant === 'lab' ||
+    variant === 'integration'
   ) {
     const operationItems = navItems.filter((item) => item.group === 'operation');
     const adminItems = navItems.filter((item) => item.group === 'administration');
@@ -340,8 +364,11 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
+                aria-label={item.icon === 'integration' ? item.label : undefined}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-semibold sm:flex-row sm:gap-1.5 sm:text-xs ${
+                className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 font-semibold sm:flex-row sm:gap-1.5 sm:text-xs ${
+                  navItems.length >= 5 ? 'text-[10px]' : 'text-[11px]'
+                } ${
                   active
                     ? 'border-t-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]'
                     : 'text-[var(--text-secondary)]'

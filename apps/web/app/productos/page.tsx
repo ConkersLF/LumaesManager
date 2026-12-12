@@ -1,6 +1,8 @@
+import { headers } from 'next/headers';
 import { requireAdmin } from '../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
+import { isMlIntegrationAuthorizedServer } from '../../lib/ml-integration-server';
 import { ProductsWorkspace } from '../../components/ProductsWorkspace';
 import {
   currentAppEnv,
@@ -36,11 +38,20 @@ export default async function ProductosPage({
   const guide = parseGuideRuleParam(pick('guide'));
   const selectedId = pick('selected');
 
-  const rulesRes = await loadLabListingRules();
+  const [rulesRes, requestHeaders] = await Promise.all([
+    loadLabListingRules(),
+    headers(),
+  ]);
   const appEnv = currentAppEnv();
+  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(requestHeaders);
 
   return (
-    <AppShell appEnv={appEnv} labEnabled variant="products">
+    <AppShell
+      appEnv={appEnv}
+      labEnabled
+      mlIntegrationEnabled={mlIntegrationEnabled}
+      variant="products"
+    >
       <ProductsWorkspace
         appEnv={appEnv}
         initialRules={rulesRes.ok ? dedupeListingRules(rulesRes.result.data) : []}

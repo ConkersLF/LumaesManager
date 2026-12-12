@@ -1,0 +1,7 @@
+# Identidad y efectos
+
+La clave única agrupa proveedor, ambiente, aplicación, vendedor, tópico, evento, recurso y acción. Una reentrega con igual identidad no genera otra fila aunque cambien attempts o fechas. Dos IDs distintos del mismo pedido sí producen dos recibos, en cualquier orden. Distinguir acción y recurso evita fusionar cambios diferentes si se reutiliza un identificador. El perfil rechaza otras aplicaciones, vendedores y ambientes en origen y mediante CHECK.
+
+No hay evidencia suficiente para garantizar estabilidad de ID en todos los tópicos ni equivalencia entre el webhook y el historial. Cuando falta identidad se genera una local nueva por recepción. Se prioriza conservar cambios legítimos. No se promete deduplicación de reenvíos sin ID ni se deduce identidad solo del pedido o la hora. F08 deberá conciliar con estado autorizado y F09 aplicar idempotencia específica de cada operación comercial.
+
+La entrega es al menos una vez bajo recuperación de infraestructura y ejecución continuada del despachador. El consumidor valida el ámbito, identidad del trabajo, naturaleza y campos de la fila. Una actualización condicionada por propietario, estado y vigencia precede a la inserción del efecto único. Un consumidor puede terminar antes de que el despachador registre QUEUED. El guardado posterior exige LEASED y el mismo UUID para evitar regresión. No hay garantía de exactamente una vez para acciones externas.

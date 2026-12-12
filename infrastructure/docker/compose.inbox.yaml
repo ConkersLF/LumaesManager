@@ -1,0 +1,20 @@
+# Synthetic only. Apply after the F03 simulation and testing overlays.
+services:
+  api:
+    environment:
+      F07_PROFILE: fixture
+      F07_SECRET: ${F07_RANDOM:?}
+  inbox:
+    image: lumaes-manager-app:f03-testing
+    profiles: [simulation]
+    networks: [private]
+    restart: on-failure
+    command: ["node","apps/api/dist/inbox-runner.js"]
+    environment:
+      F07_PROFILE: fixture
+      APP_ENV: ${APP_ENV:?}
+      ML_MODE: ${ML_MODE:?}
+      RESOURCE_ENV: testing
+      SIM_BASE_URL: http://wiremock:8080
+      DATABASE_URL: postgresql://lumaes_app:testing-${APP_DB_PASSWORD:?}@postgres-testing:5432/lumaes_test
+      REDIS_PASSWORD: testing-${REDIS_PASSWORD:?}

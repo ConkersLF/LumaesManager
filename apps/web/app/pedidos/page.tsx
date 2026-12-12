@@ -1,6 +1,8 @@
+import { headers } from 'next/headers';
 import { requireAdmin } from '../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
+import { isMlIntegrationAuthorizedServer } from '../../lib/ml-integration-server';
 import { OrdersWorkspace } from '../../components/OrdersWorkspace';
 import {
   parseDispatchParam,
@@ -58,11 +60,17 @@ export default async function PedidosPage({
   ]);
 
   const appEnv = currentAppEnv();
+  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(await headers());
 
   if (!summaryRes.ok || !ordersRes.ok) {
     const err = !summaryRes.ok ? summaryRes.error : !ordersRes.ok ? ordersRes.error : null;
     return (
-      <AppShell appEnv={appEnv} labEnabled variant="orders">
+      <AppShell
+        appEnv={appEnv}
+        labEnabled
+        mlIntegrationEnabled={mlIntegrationEnabled}
+        variant="orders"
+      >
         <div
           role="alert"
           className="rounded-xl border border-rose-600/50 bg-rose-50 p-6 text-rose-950 dark:bg-rose-950/50 dark:text-rose-100"
@@ -80,7 +88,12 @@ export default async function PedidosPage({
   }
 
   return (
-    <AppShell appEnv={appEnv} labEnabled variant="orders">
+    <AppShell
+      appEnv={appEnv}
+      labEnabled
+      mlIntegrationEnabled={mlIntegrationEnabled}
+      variant="orders"
+    >
       <OrdersWorkspace
         appEnv={appEnv}
         initialSummary={summaryRes.result.data}

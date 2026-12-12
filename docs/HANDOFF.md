@@ -1,5 +1,10 @@
 # Transferencia al siguiente agente
 
+## F07 · Recepción sintética
+
+[Recepción durable y recuperación R2](auditoria/f07-recepcion-durable-webhooks/resumen.md) solo en testing con overlay explícito. Octava migración validada en bases aisladas. UI v06 conservada. No usar /lab/events para recepción productiva. Quedan pendientes habilitación comercial, consolidación Git y autorización independiente de F08.
+
+
 ## F06 · 12 de diciembre de 2026
 
 [Custodia cifrada y renovación](auditoria/f06-custodia-renovacion-tokens/resumen.md) en testing con proveedor ficticio. Séptima migración validada en recursos aislados. La operación comercial continúa bloqueada. Conservar F05 y F06 pendientes de consolidación y no reutilizar el laboratorio para producción.
