@@ -2,7 +2,7 @@ export interface Sale { id:string; status:string; lines: {sku:string; units:numb
 export interface Channel {
   sale():Promise<Sale>;
   eligibility():Promise<{allowed:boolean;reason:string}>;
-  send(text:string):Promise<{accepted:boolean}>;
+  send(text:string, attachments?: {id:string; filename:string; mimeType:string; data:string}[]):Promise<{accepted:boolean}>;
   history():Promise<{messages:unknown[]}>;
 }
 export class ChannelError extends Error {
@@ -29,7 +29,7 @@ export function adapter(run:string,env=process.env,http=fetch):Channel {
   return {
     async sale(){const s=await call('/sale');return typeof s?.id==='string' && ['paid','pending','cancelled'].includes(s.status)&&Array.isArray(s.lines)&&s.lines.every((l:Sale['lines'][number])=>typeof l?.sku==='string' && Number.isInteger(l.units)&&l.units>0 && typeof l.variation==='string')?s:invalid()},
     async eligibility(){const e=await call('/eligibility');return typeof e?.allowed==='boolean' && typeof e.reason==='string'?e:invalid()},
-    async send(text){const e=await call('/messages',{text});return typeof e?.accepted==='boolean'?e:invalid()},
+    async send(text,attachments){const e=await call('/messages',attachments ? {text,attachments} : {text});return typeof e?.accepted==='boolean'?e:invalid()},
     async history(){const h=await call('/history');return Array.isArray(h?.messages)?h:invalid()}
   };
 }

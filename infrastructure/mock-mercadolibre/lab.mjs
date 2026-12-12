@@ -2,21 +2,22 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
+import {instructions} from '/adapter/automation.mjs';
 import {adapter, endpoint} from '/adapter/simulated.mts';
 
 const base=endpoint(process.env);
 const catalog=JSON.parse(await readFile(new URL('./catalog.json',import.meta.url)));
 const inventory=JSON.parse(await readFile(new URL('./products.json',import.meta.url)));
 const date=new Date(process.env.SIM_CLOCK??'2026-11-28T12:00:00Z').toISOString();
-const text='Confirma los nombres de prueba para el grabado.';
+const diagnosticText='Confirma los nombres de prueba para el grabado.';
 const json=(jsonBody,status=200)=>({status,jsonBody,headers:{'Content-Type':'application/json'}});
 async function admin(path,body){
   const res=await fetch(base+'/__admin/'+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{'content-type':'application/json'},redirect:'error'});
   if(!res.ok)throw Error('WireMock '+path+' '+res.status+' '+(await res.text()).slice(0,400));
   const value=await res.text(); return value?JSON.parse(value):{};
 }
-async function emit(run,event='sale',number=1,resource='order'){
-  const payload={event:'sim-'+run+'-'+number,resource:'sim-'+resource,topic:event};
+async function emit(run,event='sale',number=1,resource='order',diagnostic=false){
+  const payload={run,diagnostic,event:'sim-'+run+'-'+number,resource:'sim-'+resource,topic:event};
   const res=await fetch('http://api:3001/lab/events',{method:'POST',redirect:'error',headers:{'content-type':'application/json','x-lab-key':process.env.SIM_KEY},body:JSON.stringify(payload)});
   return {status:res.status,simulatedAt:new Date(Date.parse(date)+number*1000).toISOString(),...await res.json()};
 }
@@ -35,14 +36,18 @@ async function exercise(s,run){
     await stub(method,path,last,{scenarioName,requiredScenarioState:'after'});
   }
   const state=s.sale==='pending'||s.sale==='pending-paid'?'pending':s.sale==='cancelled'?'cancelled':'paid';
-  const lines=(s.lines??[[1,2]]).map(([p,units,variation='natural'])=>({sku:inventory.products[p-1].sku,units,variation}));
+  const lines=(s.lines??[[1,2]]).map(([p,units,variation='natural',listingId=inventory.products[p-1].id])=>({listingId,sku:inventory.products[p-1].sku,units,variation}));
+  const automatic = !s.fault && !s.auth && !s.shipping && !['missing','incomplete','pending-paid','paid-cancelled','pack','simultaneous'].includes(s.sale) && (!s.event || ['duplicate','parallel','replay','reordered','delayed'].includes(s.event));
+  const plan = await instructions(lines);
+  const text = automatic ? plan.text ?? '' : diagnosticText;
   const order={id:'sim-order',status:state,lines,group:s.sale==='pack'?'sim-pack':null};
   const allowed=(state==='paid'||s.sale==='pending-paid') && s.sale!=='paid-cancelled' && !['blocked','window','reason','permission','closed'].includes(s.chat);
   const replies=(s.chat==='silence'||s.chat==='empty'?[]:(s.messages??['Alba y Bruno.'])).map((content,i)=>({id:'sim-reply-'+i,from:'buyer',text:content,date}));
   if(['image','attachment'].includes(s.chat))replies.push({from:'buyer',file:{id:'sim-file',mime:s.chat==='image'?'image/png':'text/plain'},date});
   const prior=s.chat==='prior'?replies:[];
   const history=(messages)=>json({conversation:'sim-thread',order:order.id,messages});
-  const receipt={text,from:'seller',order:order.id,conversation:'sim-thread',date,attempt:1,correlation,result:'accepted'};
+  const attachments = automatic ? plan.attachments : undefined;
+  const receipt={text,...(attachments ? {attachments:attachments.map(({id,filename,mimeType})=>({id,filename,mimeType}))} : {}),from:'seller',order:order.id,conversation:'sim-thread',date,attempt:1,correlation,result:'accepted'};
   await stub('GET','/catalog',json(inventory.products));
   let sale=json(order);
   if(s.sale==='missing')sale=json({error:'missing'},404);
@@ -61,9 +66,9 @@ async function exercise(s,run){
   await stub('GET','/eligibility',json({allowed,reason:allowed?'fixture-allowed':(s.chat??state)}));
   const scenarioName=run+'-conversation';
   await stub('GET','/history',history(prior),{scenarioName,requiredScenarioState:'Started'});
-  await stub('POST','/messages',!allowed?json({error:'restricted'},403):s.send==='not-accepted'?{fault:'CONNECTION_RESET_BY_PEER'}:s.send==='accepted-lost'?{...json({accepted:true}),fixedDelayMilliseconds:1600}:json({accepted:true}),{
-    scenarioName,requiredScenarioState:'Started',...(allowed&&s.send!=='not-accepted'?{newScenarioState:'accepted'}:{}),
-    request:{bodyPatterns:[{equalToJson:JSON.stringify({text})}]}
+  await stub('POST','/messages',s.rejectGuide?json({error:'attachment'},415):!allowed?json({error:'restricted'},403):s.send==='not-accepted'?{fault:'CONNECTION_RESET_BY_PEER'}:s.send==='accepted-lost'?{...json({accepted:true}),fixedDelayMilliseconds:1600}:json({accepted:true}),{
+    scenarioName,requiredScenarioState:'Started',...(allowed&&!s.rejectGuide&&s.send!=='not-accepted'?{newScenarioState:'accepted'}:{}),
+    request:{bodyPatterns:[{equalToJson:JSON.stringify(attachments ? {text,attachments} : {text})}]}
   });
   await stub('GET','/history',history([...prior,receipt,...(prior.length?[]:replies)]),{scenarioName,requiredScenarioState:'accepted'});
   if(s.sale==='simultaneous'||s.sale==='pack'){
@@ -121,7 +126,7 @@ async function exercise(s,run){
   else{
     const indices=s.event==='reordered'?[2,1]:['duplicate','replay'].includes(s.event)?[1,1]:s.event==='parallel'||s.sale==='simultaneous'?[1,2,3]:[1];
     if(s.event==='delayed')await sleep(80);
-    const send=i=>emit(run,topic,i,s.event==='missing'?'absent':s.sale==='simultaneous'?'order-'+i:'order');
+    const send=i=>emit(run,topic,i,s.event==='missing'?'absent':s.sale==='simultaneous'?'order-'+i:'order',!automatic);
     const arrivals=[];
     if(s.event==='parallel'||s.sale==='simultaneous')arrivals.push(...await Promise.all(indices.map(send)));
     else for(const i of indices)arrivals.push(await send(i));
@@ -130,18 +135,54 @@ async function exercise(s,run){
     if(indices[0]===indices[1])assert.equal(arrivals[0].receipt,arrivals[1].receipt);
     if(s.event==='missing')assert.equal((await raw('/orders/absent')).status,404);
     timeline.push({arrivals});
+    if (automatic) {
+      for (const arrival of arrivals) {
+        let result;
+        for (let i=0;i<120;i++) {
+          const res=await fetch('http://api:3001/lab/events/'+arrival.job+'/result',{headers:{'x-lab-key':process.env.SIM_KEY}});
+          if(!res.ok) throw Error('No se pudo consultar la automatización');
+          result=await res.json();
+          if(result.state==='completed' || result.state==='failed') break;
+          await sleep(60);
+        }
+        assert.equal(result.state,'completed');
+        const expected = state !== 'paid' ? 'unpaid' : !plan.text ? plan.status : !allowed ? 'restricted' : prior.length ? 'prior' : s.rejectGuide ? 'rejected' : s.send ? 'uncertain' : 'accepted';
+        // Parallel notifications can observe an in-flight reservation before its acknowledgement.
+        if (arrivals.length === 1 || result.outcome.status !== 'uncertain') assert.equal(result.outcome.status,expected);
+        timeline.push({automation:result.outcome.status});
+      }
+    }
   }
   const failure=s.sale==='missing'?404:s.sale==='incomplete'||['incomplete','invalid-json'].includes(s.fault)?422:['timeout','disconnect'].includes(s.fault)?0:Number(s.fault)||0;
   if(s.fault==='temporary')await assert.rejects(channel.sale(),{status:503});
   if(s.sale==='missing'||s.sale==='incomplete'||(s.fault&&!['temporary','latency'].includes(s.fault))){
     await assert.rejects(channel.sale(),{status:failure});return {run,scenario:s.id,timeline,expectedError:failure};
   }
-  const actual=await channel.sale();assert.deepEqual(actual,order);timeline.push({order:actual,personalization:actual.lines.map(l=>inventory.personalizationBySku[l.sku])});
+  const actual=await channel.sale();assert.deepEqual(actual,order);timeline.push({order:actual,products:actual.lines.map(l=>inventory.products.find(p=>p.sku===l.sku)),personalization:plan.personalization});
   if(['pending-paid','paid-cancelled'].includes(s.sale))timeline.push({changed:await channel.sale()});
   const policy=await channel.eligibility();assert.equal(policy.allowed,allowed);timeline.push({policy});
+  if (automatic) {
+    const final = await channel.history();
+    const expectedPosts = state==='paid' && allowed && plan.text && !prior.length ? 1 : 0;
+    if (expectedPosts && !s.send && !s.rejectGuide) assert.ok(timeline.some(step=>step.automation==='accepted'));
+    const journal = await admin('requests/count',{method:'POST',url:prefix+'/messages'});
+    assert.equal(journal.count,expectedPosts);
+    if(s.rejectGuide || !expectedPosts) assert.equal(final.messages.filter(m=>m.from==='seller').length,0);
+    if(expectedPosts && !s.rejectGuide && s.send!=='not-accepted') assert.equal(final.messages[0].text,text);
+    if(s.id==='auto-mixto') {
+      assert.match(text,/los 2 nombres/);
+      assert.equal(final.messages[0].attachments.length,1);
+      assert.doesNotMatch(text,/posavasos/i);
+    }
+    if(s.id==='guias-mixtas') assert.deepEqual(final.messages[0].attachments.map(a=>a.id),['sim-listing-1-v1','sim-listing-3-v1']);
+    if(s.send) timeline.push({uncertain:true});
+    timeline.push(final);
+    return {run,scenario:s.id,timeline};
+  }
   assert.deepEqual((await channel.history()).messages,prior);
   if(!allowed||s.send)await assert.rejects(channel.send(text),{status:allowed?0:403});
   else if(!prior.length)assert.equal((await channel.send(text)).accepted,true);
+  if (allowed && s.send) timeline.push({uncertain:true});
   const final=await channel.history();
   assert.equal(final.messages.filter(m=>m.from==='seller').length,allowed&&!prior.length&&s.send!=='not-accepted'?1:0);
   if(allowed&&!prior.length&&s.send!=='not-accepted')assert.deepEqual(final.messages.slice(1),replies);

@@ -8,3 +8,5 @@ export interface Readiness {
   environment: string;
   version: string;
 }
+
+export type LabJob = Probe | {run: string; resource: string; accountId: string};

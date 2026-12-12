@@ -1,0 +1,6 @@
+# Pendientes y límites
+
+1. **R7 y control de versiones.** La copia local está identificada por huellas. Para compartir una revisión autosuficiente, revisar y versionar con autorización los archivos necesarios del inventario. Comprobar después un checkout limpio en CI con dependencias congeladas y montajes declarados. El ZIP documental no reconstruye por sí solo el código.
+2. **R1 y límites operativos.** Conservar la barrera y el ensayo. Evaluar el coste de las consultas adicionales con carga representativa antes de producción. La batería inicia procesos en frío, sin reconstruir Redis ni PostgreSQL en cada ciclo. No cubre caída del host, restauración ni sustitución arbitraria del mismo id. No prueba entrega exactamente una vez.
+3. **Cobertura de interfaz.** Falta un recorrido visual e interactivo completo en navegador si se requiere certificar paridad de diseño. No se tocaron las entregas UI/UX.
+4. **Fuera del alcance autorizado.** Permanecen R2 a R6 de F01, incluida la recuperación de eventos, la conciliación del contacto, seguridad, privacidad y reglas comerciales. No se habilitaron OAuth, PKCE, webhooks, envío real ni nuevos ambientes. Mantener la simulación y esperar autorización antes de F03.

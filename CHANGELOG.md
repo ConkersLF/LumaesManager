@@ -1,5 +1,36 @@
 # Historial de cambios
 
+## Alta de reglas y guías
+
+Se integró el formulario Nueva regla con los endpoints de creación. La comprobación de cierre cubrió reglas mixtas y estándar, respuesta 409 ante duplicados y recuperación del PNG a través del BFF.
+
+El laboratorio permite insertar guías PNG y reglas por publicación. El worker consulta las reglas persistidas junto con los ejemplos iniciales.
+
+
+## Cierre de fase 4 · 29 de noviembre de 2026
+
+Se cerró la integración de guías de grabado en el laboratorio. El detalle recupera una miniatura fallida incluso cuando el error ocurre durante la carga inicial. La recarga conserva los demás adjuntos y evita repetir el envío al comprador.
+
+## Guías de grabado por publicación
+
+Las solicitudes simuladas incluyen texto y guías PNG por publicación en un solo envío. Se incorporaron variantes sin grabado, pedidos con dos guías y estados de revisión ante guías ausentes o rechazadas.
+
+
+## Solicitud automática de personalización
+
+El worker procesa avisos de venta simulados y solicita instrucciones solo para los artículos personalizados. El escenario auto-mixto reproduce dos lapiceros y un posavasos con aviso duplicado.
+
+
+## Pedidos de corridas del laboratorio
+
+La bandeja y el tablero incluyen los pedidos principales de nuevas corridas web. Se verificaron B y G concurrentes, el filtro de incompletos, el detalle y sus conteos.
+
+
+## Fase 4 · Integración local del taller
+
+Se conectaron las pantallas del taller con las lecturas de NestJS y la ejecución de escenarios WireMock. Las operaciones de escritura usan una clave interna del laboratorio y el restablecimiento global exige confirmación.
+
+
 ## Actualización vigente · Fase 3
 
 2026-11-28 · Fase 3. WireMock 3.13.2, adaptador aislado, receptor de notificaciones sintéticas, 74 escenarios, inspección de historial y colección Bruno. Sin cambios en el esquema de F2.
@@ -17,3 +48,8 @@ Primera entrega documental, sin versión semántica de aplicación. Se reservaro
 Decisiones propuestas en [ADR](docs/decisions/ADR.md). Se distinguió el Node del host del runtime de Codex y se dejó pendiente la selección compatible con Prisma. El alcance de mensajería real sigue condicionado a permisos y restricciones por operación. La revisión inicial se recoge en [verificación](docs/handoff/VERIFICACION.md).
 
 Contexto para la colaboración de Antigravity en el frontend: [guía de transferencia](docs/handoff/FRONTEND.md).
+
+
+## F02 · 11 de diciembre de 2026
+
+[Estabilización de BullMQ y reproducción local](docs/auditoria/f02-estabilizacion/resumen.md). Pasaron 53 pruebas, 79 escenarios y 300 ciclos en testing aislado. Revisión local pendiente de versionado. F03 no iniciada.

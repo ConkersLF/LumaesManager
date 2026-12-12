@@ -1,0 +1,143 @@
+[
+  {
+    "id": "sim-listing-1",
+    "sku": "SIM-1",
+    "name": "Lapicero de bambú",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": "sim-listing-1-v1",
+    "template": "Indica {names}, respetando acentos y mayúsculas. Si el grabado es idéntico en todas las piezas, responde «Igual en todas».\n{pieces}",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  },
+  {
+    "id": "sim-listing-2",
+    "sku": "SIM-2",
+    "name": "Destapador de madera",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": "sim-listing-2-v1",
+    "template": "Envíanos el diseño o texto que se repetirá en el lote e indica la tipografía de la guía. Si alguna pieza cambia, identifícala.",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  },
+  {
+    "id": "sim-listing-3",
+    "sku": "SIM-3",
+    "name": "Memoria USB con caja",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": "sim-listing-3-v1",
+    "template": "Indica por separado el texto de la memoria USB y el de su caja. Para cada texto elige una tipografía de la guía.",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  },
+  {
+    "id": "sim-listing-4",
+    "sku": "SIM-4",
+    "name": "Posavasos de bambú",
+    "variants": {
+      "natural": false,
+      "oscuro": false,
+      "con-grabado": false,
+      "sin-grabado": false
+    }
+  },
+  {
+    "id": "sim-listing-5",
+    "sku": "SIM-5",
+    "name": "Termo de bambú",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": "sim-listing-5-v1",
+    "template": "Indica {names}, respetando acentos y mayúsculas. Si el grabado es idéntico en todas las piezas, responde «Igual en todas».\n{pieces}",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  },
+  {
+    "id": "sim-listing-6",
+    "sku": "SIM-6",
+    "name": "Vaso de bambú",
+    "variants": {
+      "natural": false,
+      "oscuro": false,
+      "con-grabado": false,
+      "sin-grabado": false
+    }
+  },
+  {
+    "id": "sim-listing-7",
+    "sku": "SIM-7",
+    "name": "Espejo de madera",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": "sim-listing-7-v1",
+    "template": "Envíanos el diseño o texto que se repetirá en el lote e indica la tipografía de la guía. Si alguna pieza cambia, identifícala.",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  },
+  {
+    "id": "sim-listing-8",
+    "sku": "SIM-8",
+    "name": "Caja de madera para anillos",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": "sim-listing-8-v1",
+    "template": "Envíanos el diseño o texto que se repetirá en el lote e indica la tipografía de la guía. Si alguna pieza cambia, identifícala.",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  },
+  {
+    "id": "sim-listing-pendiente",
+    "sku": "SIM-1",
+    "name": "Lapicero de bambú",
+    "variants": {
+      "natural": true,
+      "oscuro": true,
+      "con-grabado": true,
+      "sin-grabado": false
+    },
+    "guide": null,
+    "template": "Indica {names}, respetando acentos y mayúsculas. Si el grabado es idéntico en todas las piezas, responde «Igual en todas».\n{pieces}",
+    "fonts": [
+      "1 · Arial",
+      "2 · Georgia"
+    ]
+  }
+]

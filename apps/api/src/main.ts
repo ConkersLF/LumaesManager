@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { readJob } from './read-job';
+import { LabController } from './lab';
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
@@ -28,14 +30,14 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Queue } from 'bullmq';
 import { databaseUrl, readConfig } from '@lumaes/config';
 import { openDatabase } from '@lumaes/database';
-import { queueName, type Probe, type Readiness } from '@lumaes/contracts';
+import { queueName, type LabJob, type Readiness } from '@lumaes/contracts';
 import { log } from '@lumaes/shared';
 
 @Injectable()
 class Dependencies implements OnApplicationShutdown {
   readonly config = readConfig();
   readonly db = openDatabase(databaseUrl());
-  readonly queue = new Queue<Probe>(queueName, {
+  readonly queue = new Queue<LabJob>(queueName, {
     connection: {
       ...this.config.redis,
       maxRetriesPerRequest: 1,
@@ -96,9 +98,9 @@ class Diagnostics {
   }
   @Get('diagnostics/jobs/:id') async job(@Param('id') id: string) {
     if (!/^\d{1,18}$/.test(id)) throw new BadRequestException();
-    const job = await this.services.queue.getJob(id);
+    const job = await readJob(() => this.services.queue.getJob(id));
     if (!job) throw new NotFoundException();
-    return { id, state: await job.getState(), attempts: job.attemptsMade };
+    return { id, state: job.state, attempts: job.attempts };
   }
 }
 @Catch()
@@ -118,6 +120,14 @@ class Errors implements ExceptionFilter {
 class SimulationInbox {
   constructor(private readonly services: Dependencies) {}
 
+  @Get('events/:id/result')
+  async result(@Headers('x-lab-key') key: string, @Param('id') id: string) {
+    if (!process.env.SIM_KEY || key !== process.env.SIM_KEY) throw new ForbiddenException();
+    const job = await readJob(() => this.services.queue.getJob(id));
+    if (!job || job.name !== 'sale') throw new NotFoundException();
+    return { state: job.state, outcome: job.outcome };
+  }
+
   @Post('events')
   async receive(@Headers('x-lab-key') key: string, @Body() input: Record<string, unknown>) {
     if (!process.env.SIM_KEY || key !== process.env.SIM_KEY) throw new ForbiddenException();
@@ -127,6 +137,9 @@ class SimulationInbox {
         typeof resource !== 'string' || !identifier.test(resource) ||
         typeof topic !== 'string' || !['sale','message','listing','shipment'].includes(topic))
       throw new BadRequestException();
+    const run = input.run;
+    const automated = topic === 'sale' && input.diagnostic !== true;
+    if (automated && (typeof run !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(run) || !event.startsWith('sim-'+run+'-'))) throw new BadRequestException();
     const account = await this.services.db.integrationAccount.findUniqueOrThrow({
       where: {channel_sellerRef:{channel:'fixture',sellerRef:'DEMO'}}
     });
@@ -136,11 +149,14 @@ class SimulationInbox {
       where:{accountId_eventKey:{accountId:account.id,eventKey:event}}
     });
     if(stored.topic !== topic || stored.resourceRef !== resource) throw new BadRequestException();
-    const job = await this.services.queue.add('probe',{mode:'ok'},{jobId:stored.id,removeOnComplete:500,removeOnFail:100});
+    const opts = {jobId:stored.id,removeOnComplete:500,removeOnFail:100};
+    const job = automated && typeof run === 'string'
+      ? await this.services.queue.add('sale',{run, resource, accountId:account.id},{...opts,attempts:3,backoff:{type:'exponential',delay:200}})
+      : await this.services.queue.add('probe',{mode:'ok'},opts);
     return {event, resource, receipt:stored.id, job:job.id};
   }
 }
-@Module({ controllers: process.env.SIM_BASE_URL === 'http://wiremock:8080' ? [Diagnostics, SimulationInbox] : [Diagnostics], providers: [Dependencies] })
+@Module({ controllers: process.env.SIM_BASE_URL === 'http://wiremock:8080' && ['development','testing'].includes(process.env.APP_ENV ?? '') ? [Diagnostics, SimulationInbox, LabController] : [Diagnostics], providers: [Dependencies, { provide:'LAB_DATABASE', inject:[Dependencies], useFactory:(services: Dependencies) => services.db }] })
 class ApiModule {}
 async function start() {
   const adapter = new FastifyAdapter({
@@ -148,6 +164,7 @@ async function start() {
     genReqId: () => randomUUID(),
     logger: { redact: ['req.headers.authorization', 'req.headers.cookie'] },
   });
+  adapter.getInstance().addContentTypeParser('image/png', {parseAs:'buffer', bodyLimit:512 * 1024}, (_request, body, done) => done(null,body));
   adapter.getInstance().addHook('onRequest', async (req, reply) => {
     reply.header('x-request-id', req.id);
   });

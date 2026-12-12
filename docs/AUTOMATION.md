@@ -1,5 +1,10 @@
 # De venta a instrucciones de grabado
 
+## Solicitud automática de personalización
+
+En el laboratorio, POST /lab/events registra la venta y la encola. El worker consulta la venta, las reglas instruction por SKU del catálogo ficticio, elegibilidad e historial. Agrupa cantidades por SKU y variante. Reserva el único envío en PostgreSQL antes de llamar a WireMock. Un reinicio durante el envío deja la entrega incierta para revisión. Las pruebas técnicas de protocolo conservan su modo de diagnóstico.
+
+
 ## Actualización vigente · Fase 3
 
 El laboratorio de F3 reproduce accepted-lost y not-accepted para probar la observación técnica previa a una conciliación. Ambos devuelven error en el cliente. El historial sintético registra el primer caso y queda vacío en el segundo. Las reglas comerciales y los reenvíos automáticos siguen pendientes.

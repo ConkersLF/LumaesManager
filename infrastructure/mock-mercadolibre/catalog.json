@@ -539,5 +539,74 @@
     "name": "temporary",
     "category": "fallo HTTP",
     "fault": "temporary"
+  },
+  {
+    "id": "auto-mixto",
+    "category": "personalización",
+    "name": "Dos lapiceros y un posavasos",
+    "lines": [
+      [
+        1,
+        2
+      ],
+      [
+        4,
+        1
+      ]
+    ],
+    "event": "duplicate"
+  },
+  {
+    "id": "guias-mixtas",
+    "name": "Lapiceros y USB con guías distintas",
+    "lines": [
+      [
+        1,
+        2,
+        "con-grabado"
+      ],
+      [
+        3,
+        1,
+        "con-grabado"
+      ],
+      [
+        1,
+        1,
+        "sin-grabado"
+      ]
+    ],
+    "category": "personalización"
+  },
+  {
+    "id": "sin-grabado",
+    "name": "Lapicero sin grabado",
+    "lines": [
+      [
+        1,
+        1,
+        "sin-grabado"
+      ]
+    ],
+    "category": "personalización"
+  },
+  {
+    "id": "guia-ausente",
+    "name": "Publicación sin guía",
+    "lines": [
+      [
+        1,
+        1,
+        "con-grabado",
+        "sim-listing-pendiente"
+      ]
+    ],
+    "category": "personalización"
+  },
+  {
+    "id": "guia-rechazada",
+    "name": "Adjunto rechazado",
+    "rejectGuide": true,
+    "category": "personalización"
   }
 ]

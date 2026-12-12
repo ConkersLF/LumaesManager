@@ -1,41 +1,55 @@
-import type { Readiness } from '@lumaes/contracts';
+import { AppShell } from '../components/AppShell';
+import { DashboardClient } from '../components/DashboardClient';
+import { buildOperationStatus } from '../lib/dashboard';
+import {
+  currentAppEnv,
+  fetchApiReadiness,
+  isLabAuthorizedEnv,
+  loadLabOrders,
+  loadLabSummary,
+} from '../lib/lab-client';
+
 export const dynamic = 'force-dynamic';
+
 export default async function StatusPage() {
-  let ready: Readiness | undefined;
-  try {
-    const response = await fetch('http://api:3001/health/ready', {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(3500),
-    });
-    if (response.ok) ready = (await response.json()) as Readiness;
-  } catch {
-    /* Mostrar el estado degradado mientras se recupera la API. */
-  }
-  const online = ready?.status === 'ready';
+  const appEnv = currentAppEnv();
+  const labEnabled = isLabAuthorizedEnv();
+
+  const [ready, summaryRes, urgentRes] = await Promise.all([
+    fetchApiReadiness().catch(() => undefined),
+    labEnabled ? loadLabSummary() : Promise.resolve(null),
+    labEnabled
+      ? loadLabOrders({ queue: 'urgent', limit: 6 })
+      : Promise.resolve(null),
+  ]);
+
+  const operation = buildOperationStatus({
+    ready,
+    fallbackAppEnv: appEnv,
+    mlMode: process.env.ML_MODE,
+    labEnabled,
+  });
+
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <header>
-        <p className="text-sm font-semibold text-teal-800">
-          Estado del sistema
-        </p>
-        <h1 className="mt-2 text-4xl font-semibold">Lumaes Manager</h1>
-      </header>
-      <section
-        aria-label="Disponibilidad"
-        className="mt-8 rounded-xl border border-stone-300 bg-white p-6"
-      >
-        <h2 className="text-xl font-medium">
-          {online ? 'Sistema disponible' : 'Disponibilidad limitada'}
-        </h2>
-        <dl className="mt-5 grid grid-cols-2 gap-3">
-          <dt>Backend</dt>
-          <dd>{online ? 'Conectado' : 'Sin respuesta disponible'}</dd>
-          <dt>Ambiente</dt>
-          <dd>{ready?.environment ?? process.env.APP_ENV}</dd>
-          <dt>Versión</dt>
-          <dd>{ready?.version ?? '0.1.0'}</dd>
-        </dl>
-      </section>
-    </main>
+    <AppShell appEnv={operation.appEnv} labEnabled={labEnabled} variant="dashboard">
+      <DashboardClient
+        labEnabled={labEnabled}
+        initialOperation={operation}
+        initialSummary={summaryRes && summaryRes.ok ? summaryRes.result.data : null}
+        initialSummarySource={
+          summaryRes && summaryRes.ok ? summaryRes.result.source : null
+        }
+        initialSummaryError={
+          summaryRes && !summaryRes.ok ? summaryRes.error : null
+        }
+        initialUrgentOrders={
+          urgentRes && urgentRes.ok ? urgentRes.result.data : null
+        }
+        initialUrgentSource={
+          urgentRes && urgentRes.ok ? urgentRes.result.source : null
+        }
+        initialUrgentError={urgentRes && !urgentRes.ok ? urgentRes.error : null}
+      />
+    </AppShell>
   );
 }

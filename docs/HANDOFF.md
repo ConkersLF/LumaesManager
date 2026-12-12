@@ -1,5 +1,34 @@
 # Transferencia al siguiente agente
 
+## Alta de reglas y guías
+
+El formulario Nueva regla ya está disponible en /laboratorio. Las tres reglas piloto del ensayo de Antigravity permanecen en desarrollo. Consultar [el contrato de creación](handoff/ALTA_REGLAS.md).
+
+
+## Cierre de fase 4 · 29 de noviembre de 2026
+
+El caso de recuperación de guías quedó resuelto. En Edge, con perfiles nuevos de 1280×800 y 390×844, se interceptó la primera carga del PNG de lapiceros con HTTP 500. En Conversación, Recargar imagen recuperó esa guía mediante GET con reload=1. La guía USB siguió visible y se observaron cero POST. Para repetir, usar guias-mixtas y las rutas del [contrato de guías](handoff/GUIAS_FRONTEND.md). El propietario revisa el diff y publica los cambios.
+
+## Guías de grabado por publicación
+
+Antigravity puede implementar la visualización siguiendo [el contrato, ejemplos y pruebas de guías](handoff/GUIAS_FRONTEND.md).
+
+
+## Solicitud automática de personalización
+
+Probar auto-mixto, B, E y accepted-lost en /laboratorio. El detalle incluye el resultado del contacto y el mensaje simulado. La clave del intento incluye cuenta, corrida y pedido porque cada corrida representa una venta independiente con el mismo identificador ficticio.
+
+
+## Pedidos de corridas del laboratorio
+
+Ejecutar G en /laboratorio y abrir el enlace de la corrida o buscar su identificador en /pedidos. El detalle conserva la respuesta del comprador e indica que falta el segundo nombre. La clasificación de G corresponde al escenario sintético. Las corridas anteriores y las ejecuciones directas de la CLI carecen de esta proyección.
+
+
+## Fase 4 · Integración local del taller
+
+Abrir http://localhost:3000/laboratorio para ejecutar B o G. En testing se verificaron dos corridas B independientes, G, reset confirmado, respuesta 503 con API detenida, 19 pruebas y 74 escenarios. Edge mostró la conversación y el plazo conocido en escritorio y móvil emulado. Desarrollo queda activo y testing detenido. El siguiente trabajo propuesto es proyectar una corrida en la bandeja de pedidos.
+
+
 ## Actualización vigente · Fase 3
 
 Última actividad: simulación HTTP y webhooks con WireMock. Usar únicamente la raíz D:\Desarrollo\LumaesManager. Seguir [ejemplo y comandos](SIMULATION_SCENARIOS.md). Se preservaron cambios locales. F4 queda pendiente de autorización expresa. Evitar restablecer la BD o Redis para repetir casos.
@@ -13,3 +42,8 @@ Próxima actividad autorizada: revisión local de F2. El propietario decide los 
 Conservar raíz D:, separación de servicios y almacenamiento, datos ficticios y automatizaciones apagadas. Sin modificaciones de sistema, túneles, rem.lumaes.store ni recursos de otros proyectos. No sustituir tecnología ni anticipar otra fase sin documentar y obtener la autorización que corresponda. Un solo agente por archivo.
 
 Contexto para la colaboración de Antigravity en el frontend: [guía de transferencia](handoff/FRONTEND.md).
+
+
+## F02 · 11 de diciembre de 2026
+
+[Estabilización de BullMQ y reproducción local](auditoria/f02-estabilizacion/resumen.md). Pasaron 53 pruebas, 79 escenarios y 300 ciclos en testing aislado. Revisión local pendiente de versionado. F03 no iniciada.

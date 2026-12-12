@@ -20,6 +20,16 @@ services:
     volumes:
       - ./infrastructure/mock-mercadolibre:/lab:ro
       - ./packages/integrations/mercadolibre:/adapter:ro
+  worker:
+    environment:
+      SIM_BASE_URL: http://wiremock:8080
+      DATABASE_URL: postgresql://lumaes_app:${APP_DB_PASSWORD:?}@postgres:5432/lumaes
+    volumes:
+      - ./packages/integrations/mercadolibre:/adapter:ro
+      - ./infrastructure/mock-mercadolibre:/lab:ro
+  web:
+    environment:
+      SIM_KEY: ${SIM_KEY:?}
   localhost:
     environment:
       SIM_PORT: "8085"

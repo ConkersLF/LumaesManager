@@ -1,13 +1,21 @@
 import { writeFile, rename } from 'node:fs/promises';
 import { Worker } from 'bullmq';
-import { queueName, type Probe } from '@lumaes/contracts';
-import { readConfig } from '@lumaes/config';
+import { queueName, type LabJob } from '@lumaes/contracts';
+import { openDatabase } from '@lumaes/database';
+import { databaseUrl, readConfig } from '@lumaes/config';
 import { log } from '@lumaes/shared';
 
 const config = readConfig();
-const worker = new Worker<Probe>(
+const db = process.env.SIM_BASE_URL ? openDatabase(databaseUrl()) : undefined;
+const modulePath = '/adapter/automation.mjs';
+const worker = new Worker<LabJob>(
   queueName,
   async (job) => {
+    if (job.name === 'sale' && 'run' in job.data && db) {
+      const { processSale } = await import(modulePath);
+      return processSale(job.data, db);
+    }
+    if (!('mode' in job.data)) throw Error('Tarea inválida');
     if (
       job.name !== 'probe' ||
       !['ok', 'retry', 'fail'].includes(job.data.mode)
@@ -44,6 +52,7 @@ const pulse = setInterval(async () => {
 async function stop() {
   clearInterval(pulse);
   await worker.close();
+  await db?.$disconnect();
 }
 process.once('SIGTERM', stop);
 process.once('SIGINT', stop);

@@ -160,3 +160,23 @@ model RolePermission {
  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
  @@id([roleId,permissionId])
 }
+
+model LabOrderProjection {
+  id String @id
+  detail Json
+}
+
+model LabContactAttempt {
+  key String @id
+  status String
+}
+
+model LabGuide {
+  id String @id
+  png Bytes
+}
+
+model LabListingRule {
+  id String @id
+  rule Json
+}

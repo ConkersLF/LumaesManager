@@ -1,5 +1,15 @@
 # Modelo conceptual y lógico inicial
 
+## Altas del laboratorio
+
+LabListingRule conserva la regla JSON por identificador único de publicación. LabGuide conserva los bytes PNG con un identificador derivado de SHA-256, de modo que repetir la carga de la misma imagen reutiliza su referencia. El usuario de aplicación dispone de SELECT e INSERT sobre ambas tablas. Las reglas iniciales siguen en archivos de simulación.
+
+
+## Pedidos de corridas del laboratorio
+
+LabOrderProjection conserva el detalle JSONB del pedido sintético principal por identificador único de corrida. La API de laboratorio puede consultar e insertar. Reiniciar WireMock conserva estos pedidos.
+
+
 **Implementado en F2.** El esquema de Prisma y la migración `202611280001_foundation` son la referencia para la base ejecutable. Las trece tablas de dominio, permisos efectivos, semilla y verificación de restauración se detallan en el [informe](FASE_2.md). El catálogo usa un SKU por producto para la semilla. Variantes, outbox, intenciones de envío, adjuntos e inventario quedan para sus flujos posteriores.
 
 ## Diseño de referencia de F1

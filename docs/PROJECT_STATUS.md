@@ -1,5 +1,34 @@
 # Memoria operativa · 2026-11-28
 
+## Alta de reglas y guías
+
+Entrega local cerrada. El formulario de /laboratorio permite crear reglas mixtas y estándar. Se verificaron las altas desde el BFF, persistencia consultada en NestJS, rechazo de duplicados con 409 y lectura del PNG original. Vitest aprobó 31 pruebas. Queda pendiente validar el mapeo con ventas reales.
+
+
+## Cierre de fase 4 · 29 de noviembre de 2026
+
+Fase 4 cerrada para el laboratorio local. La integración web, BFF y NestJS conserva las reglas, el detalle y las imágenes del contrato. Pasaron la compilación, typecheck, lint, las 25 pruebas Vitest y los 79 escenarios del simulador. Se verificó en Edge la recuperación de un PNG que falla durante la carga inicial, en escritorio y móvil emulado. La integración con Mercado Libre real sigue pendiente.
+
+## Guías de grabado por publicación
+
+El backend del simulador selecciona plantilla y PNG por publicación y variante. Se probaron 79 escenarios y se verificaron cinco detalles de pedido vía API.
+
+
+## Solicitud automática de personalización
+
+Automatización local de la solicitud inicial disponible para las ventas simuladas. Se verificaron los 75 escenarios, incluidos venta mixta, estándar, duplicados y entrega incierta. La integración real y la configuración de SKU del negocio están pendientes.
+
+
+## Pedidos de corridas del laboratorio
+
+Las nuevas ejecuciones desde el laboratorio web que obtienen una venta guardan el pedido principal en PostgreSQL. La bandeja comparte búsqueda, filtros, paginación y conteos entre estos pedidos y los siete ejemplos iniciales.
+
+
+## Fase 4 · Integración local del taller
+
+El tablero y los pedidos consultan NestJS y muestran siete pedidos sintéticos reproducibles. El laboratorio ejecuta escenarios por medio de la API y WireMock. Las corridas conservan su identificador y sus recibos. La consulta de pedidos sigue usando fixtures compartidos.
+
+
 ## Actualización vigente · Fase 3
 
 Fase actual: 3, simulador técnico implementado y validado. Directorio definitivo D:\Desarrollo\LumaesManager. Los siete contenedores de desarrollo pasaron sus verificaciones de salud. El ensayo completo aprobó 74 casos y la regresión de fase 2 aprobó 10 pruebas. Ver [informe](SIMULATION_SCENARIOS.md). Próxima fase propuesta: interfaz y dashboard, pendiente de autorización.
@@ -18,3 +47,8 @@ Raíz inicialmente vacía. Archivos nuevos: AGENTS.md, README.md, CHANGELOG.md; 
 Comprobaciones de entorno: raíz efectiva verificada, versiones de host contrastadas con PATH del agente, ocho contenedores existentes enumerados en modo lectura. Fuentes oficiales de Node, frameworks, ORM, gestor, colas y canal consultadas. El [acta](handoff/VERIFICACION.md) registra las verificaciones de cierre. Sin instalaciones ni pruebas de ejecución del producto. Registro histórico de cierre de F1. La base ejecutable utiliza Node 24 aislado.
 
 Contexto para la colaboración de Antigravity en el frontend: [guía de transferencia](handoff/FRONTEND.md).
+
+
+## F02 · 11 de diciembre de 2026
+
+[Estabilización de BullMQ y reproducción local](auditoria/f02-estabilizacion/resumen.md). Pasaron 53 pruebas, 79 escenarios y 300 ciclos en testing aislado. Revisión local pendiente de versionado. F03 no iniciada.

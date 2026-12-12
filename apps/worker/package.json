@@ -7,6 +7,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lumaes/database": "workspace:*",
     "bullmq": "5.81.6",
     "@lumaes/shared": "workspace:*",
     "@lumaes/config": "workspace:*",
