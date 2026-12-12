@@ -1,0 +1,17 @@
+# Testing only. Apply after compose.testing.yaml.
+services:
+  api:
+    environment:
+      F05_SECRET: fixture-${F05_RANDOM:?}
+  web:
+    environment:
+      F05_ENABLED: fixture
+  oauthfake:
+    image: lumaes-manager-app:f03-testing
+    profiles: [simulation]
+    networks: [private]
+    environment:
+      APP_ENV: ${APP_ENV:?}
+      ML_MODE: ${ML_MODE:?}
+      F05_SECRET: fixture-${F05_RANDOM:?}
+    command: ["node","infrastructure/oauth/provider.mjs"]

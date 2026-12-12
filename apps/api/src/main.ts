@@ -183,6 +183,12 @@ async function start() {
   const { auth } = app.get(Dependencies);
   const server = adapter.getInstance();
   server.addHook('onRequest', async (req,reply) => auth.guard(req,reply));
+  if (runtime.environment==='testing' && runtime.simulation && process.env.F05_SECRET) {
+    if(process.env.VAULT_ACTIVE) server.route({method:['GET','POST'],url:'/auth/mercadolibre/connection',
+      handler:async(_req,reply)=>reply.code(401).send()});
+    server.post('/auth/mercadolibre/start', (req,reply)=>auth.authorize(req,reply,true));
+    server.post('/auth/mercadolibre/callback', (req,reply)=>auth.authorize(req,reply,false));
+  }
   server.post('/auth/login', async (req,reply) => {
     try { return await auth.login(req,reply); }
     catch { log.warn({event:'login_unavailable'},'Acceso administrativo'); return reply.code(503).send({statusCode:503}); }

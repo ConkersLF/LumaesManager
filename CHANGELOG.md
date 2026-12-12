@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## F06 · 12 de diciembre de 2026
+
+[Custodia cifrada y renovación](docs/auditoria/f06-custodia-renovacion-tokens/resumen.md) en testing con proveedor ficticio. Séptima migración validada en recursos aislados. La operación comercial continúa bloqueada. Conservar F05 y F06 pendientes de consolidación y no reutilizar el laboratorio para producción.
+
+
+## F05 · 12 de diciembre de 2026
+
+[OAuth con PKCE S256](docs/auditoria/f05-oauth-pkce/resumen.md) disponible exclusivamente en testing aislado con proveedor ficticio. Se mantiene la sesión Strict F04. Sin cuenta comercial, custodia ni activación del entorno habitual. Pendientes la aprobación independiente de DevCenter y la autorización de F06. Usar el overlay de pruebas indicado en el informe y conservar las restricciones F03.
+
+
 ## Alta de reglas y guías
 
 Se integró el formulario Nueva regla con los endpoints de creación. La comprobación de cierre cubrió reglas mixtas y estándar, respuesta 409 ante duplicados y recuperación del PNG a través del BFF.

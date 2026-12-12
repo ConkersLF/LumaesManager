@@ -1,0 +1,24 @@
+# Only after testing + oauth. No commercial configuration.
+x-vault: &vault
+  VAULT_ACTIVE: qa1
+  VAULT_KEYS: qa1:${VAULT_MASTER:?}
+  VAULT_PKCE: ${VAULT_PKCE:?}
+services:
+  api:
+    environment: *vault
+  renew:
+    image: lumaes-manager-app:f03-testing
+    command: ["node","apps/api/dist/renew.js"]
+    profiles: [simulation]
+    restart: on-failure
+    networks: [private]
+    environment:
+      <<: *vault
+      APP_ENV: ${APP_ENV:?}
+      ML_MODE: ${ML_MODE:?}
+      RESOURCE_ENV: testing
+      DATABASE_URL: postgresql://lumaes_app:testing-${APP_DB_PASSWORD:?}@postgres-testing:5432/lumaes_test
+      REDIS_PASSWORD: testing-${REDIS_PASSWORD:?}
+      SIM_BASE_URL: http://wiremock:8080
+      SIM_KEY: ${SIM_KEY:?}
+      F05_SECRET: fixture-${F05_RANDOM:?}

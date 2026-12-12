@@ -1,3 +1,5 @@
+import { custody,summary,disconnect } from './vault';
+import { oauth } from './oauth';
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Redis } from 'ioredis';
@@ -46,6 +48,28 @@ export class AdminAuth {
       if n>6 then return 0 end
       return 1`;
     return (await redis.eval(script,2,scope+':login:all',scope+':login:'+hash(name))) === 1;
+  }
+
+  async authorize(req: FastifyRequest, reply: FastifyReply, start:boolean) {
+    const digest=key(req);
+    if (!digest) return reply.code(401).send();
+    try {
+      const current=async () => {
+        const now=new Date();
+        return this.db.adminSession.findFirst({
+          where:{digest,scope,revokedAt:null,idleUntil:{gt:now},expiresAt:{gt:now},user:allowed},
+          select:{userId:true},
+        });
+      };
+      const actor=await current();
+      if (!actor) return reply.code(403).send();
+      if (Object.keys(req.query as object).length || (start ? req.body!=='start' : typeof req.body!=='string'))
+        return reply.code(400).send();
+      const sink=process.env.VAULT_ACTIVE ? await custody(this.db,actor.userId,digest) : undefined;
+      const result=await oauth(this.redis,{digest,...actor},start ? null : req.body,
+        async ()=>(await current())?.userId===actor.userId,sink);
+      return reply.code('url' in result || result.status==='simulated' ? 200 : 400).send(result);
+    } catch { return reply.code(503).send({status:'unavailable'}); }
   }
 
   async login(req: FastifyRequest, reply: FastifyReply) {
@@ -117,6 +141,10 @@ export class AdminAuth {
         setCookie(reply,'');
         log.info({event:'logout',actor:record.userId},'Acceso administrativo');
         return reply.code(200).send({authenticated:false});
+      }
+      if (path === '/auth/mercadolibre/connection' && process.env.VAULT_ACTIVE) {
+        if (req.method==='POST') await disconnect(this.db,record.userId);
+        return reply.send(await summary(this.db));
       }
       if (path === '/auth/session') {
         const user = await this.db.user.findFirstOrThrow({

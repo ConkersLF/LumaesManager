@@ -1,0 +1,7 @@
+# PKCE y protección temporal
+
+Cada solicitud emplea dos muestras independientes de randomBytes(32). La primera genera state de 256 bits. La segunda es un nonce. HMAC-SHA256 con separación de propósito, secreto ficticio, state y nonce produce 43 caracteres Base64URL sin relleno como verifier. SHA256 del texto ASCII del verifier y Base64URL produce el challenge. Redis guarda el nonce, nunca el verificador en claro. El servicio recompone el verificador solo para esa solicitud. En un futuro real separar la clave de derivación del secreto del cliente.
+
+La clave Redis usa prefijo de ambiente y simulación, proveedor y hash de state. El registro contiene hash conjunto de digest de sesión, administrador, ambiente, cliente, proveedor y redirect, además de creación, vencimiento y estado pending. SET NX EX 600 evita sobrescribir solicitudes. Diez minutos limitan exposición y permiten una interacción breve. El código ficticio vence a los 60 segundos.
+
+Lua comprueba asociación, vencimiento y estado antes de sustituir el registro por processing en una sola operación con KEEPTTL. Los competidores no obtienen el nonce. El estado final conserva solo simulated, cancelled, rejected o uncertain hasta vencer. Una caída puede dejar processing y exige otra autorización. Una sesión ajena no consume la solicitud. Redis usa AOF en el entorno existente, de modo que el TTL no implica borrado físico inmediato de metadatos históricos.

@@ -6,6 +6,7 @@ datasource db {
 }
 
 model Business {
+ fixtures FixtureConnection[]
  id String @id @default(uuid()) @db.Uuid
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
@@ -17,6 +18,7 @@ model Business {
 }
 
 model User {
+ fixtures FixtureConnection[]
  id String @id @default(uuid()) @db.Uuid
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
@@ -194,4 +196,45 @@ model AdminSession {
  revokedAt DateTime? @db.Timestamptz(3)
  @@index([userId, revokedAt])
  @@index([expiresAt])
+}
+
+model FixtureConnection {
+ id String @id @db.Uuid
+ businessId String @db.Uuid
+ actorId String @db.Uuid
+ provider String
+ environment String
+ application String
+ seller Int
+ kind String
+ status String
+ version Int
+ generation String @db.Uuid
+ access String?
+ refresh String?
+ kid String?
+ tokenType String
+ scope String
+ authorizedAt DateTime @db.Timestamptz(3)
+ expiresAt DateTime @db.Timestamptz(3)
+ reviewAt DateTime @db.Timestamptz(3)
+ renewedAt DateTime? @db.Timestamptz(3)
+ endedAt DateTime? @db.Timestamptz(3)
+ attempt String? @db.Uuid
+ startedAt DateTime? @db.Timestamptz(3)
+ error String?
+ business Business @relation(fields:[businessId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ actor User @relation(fields:[actorId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([businessId,environment,provider,application,seller])
+ @@index([status,reviewAt])
+}
+
+model FixtureAudit {
+ id String @id @db.Uuid
+ connectionId String? @db.Uuid
+ actorId String? @db.Uuid
+ event String
+ version Int?
+ attempt String? @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

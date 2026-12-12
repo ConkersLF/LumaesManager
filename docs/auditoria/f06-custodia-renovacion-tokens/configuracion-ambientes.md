@@ -1,0 +1,9 @@
+# Laboratorio reproducible
+
+Usar dos proyectos Compose nuevos, nombres no utilizados y archivos privados independientes fuera del árbol. Combinar en orden compose.yaml, infrastructure/docker/compose.simulator.yaml, compose.testing.yaml, compose.oauth.yaml y compose.vault.yaml (los últimos tres también en infrastructure/docker). Aplicar --profile simulation y un overlay final de imagen con etiqueta exclusiva por proyecto para api, worker, web, localhost, migrate, oauthfake y renew. Nunca arrancar localhost.
+
+Fijar APP_ENV=testing, ML_MODE=disabled. Generar POSTGRES_PASSWORD, MIGRATION_PASSWORD, APP_DB_PASSWORD, REDIS_PASSWORD, SIM_KEY y F05_RANDOM independientes de 32 caracteres hexadecimales minúsculos. VAULT_MASTER y VAULT_PKCE requieren cada una 32 bytes aleatorios en hexadecimal mayúsculo. El overlay construye el anillo inicial qa1. No usar archivos habituales ni valores del shell. Comprobar configuración sin mostrarla, red private interna, sin puertos, volúmenes testpg y testredis propios, postgres-testing/lumaes_test, redis-testing y montajes del árbol aislado de solo lectura.
+
+Construir api, levantar postgres redis wiremock, ejecutar run --rm migrate y run --no-deps --rm api pnpm --filter @lumaes/database seed. Levantar api worker web oauthfake antes de las pruebas. Ejecutar en api pnpm typecheck, pnpm lint, pnpm exec vitest run --no-file-parallelism y node /lab/lab.mjs test. Verificar que se ejecutaron todas las suites de integración. La prueba altera plazos del único vendedor de ensayo y exige recursos vacíos y sin renovadores externos.
+
+Ejecutar scripts/f05-browser.cjs en el runner privado F05 con un OWNER ficticio. Para operación automática lanzar up -d --scale renew=2 renew después de las pruebas controladas. Sin overlay de custodia sigue disponible el descarte F05. No usar estas configuraciones para producción.
