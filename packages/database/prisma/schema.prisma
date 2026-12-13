@@ -6,6 +6,7 @@ datasource db {
 }
 
 model Business {
+ marketConnections MarketConnection[]
  fixtures FixtureConnection[]
  id String @id @default(uuid()) @db.Uuid
  createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -18,6 +19,7 @@ model Business {
 }
 
 model User {
+ marketConnections MarketConnection[]
  fixtures FixtureConnection[]
  id String @id @default(uuid()) @db.Uuid
  createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -271,4 +273,48 @@ model FixtureEffect {
  id String @id @db.Uuid
  applied DateTime @default(now()) @db.Timestamptz(3)
  receipt FixtureInbox @relation(fields:[id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+model MarketConnection {
+ id String @id @db.Uuid
+ businessId String @db.Uuid
+ actorId String @db.Uuid
+ provider String
+ site String
+ environment String
+ kind String
+ application String
+ seller String
+ status String
+ permissions String[]
+ scopes String[]
+ version Int
+ generation String @db.Uuid
+ kid String?
+ access String?
+ refresh String?
+ authorizedAt DateTime @db.Timestamptz(3)
+ expiresAt DateTime @db.Timestamptz(3)
+ reviewAt DateTime @db.Timestamptz(3)
+ renewedAt DateTime? @db.Timestamptz(3)
+ endedAt DateTime? @db.Timestamptz(3)
+ attempt String? @db.Uuid
+ startedAt DateTime? @db.Timestamptz(3)
+ error String?
+ business Business @relation(fields:[businessId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ actor User @relation(fields:[actorId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ audit MarketAudit[]
+ @@unique([businessId,provider,environment,application,site,seller])
+ @@index([status,reviewAt])
+}
+
+model MarketAudit {
+ id String @id @db.Uuid
+ connectionId String @db.Uuid
+ actorId String @db.Uuid
+ version Int
+ event String
+ attempt String? @db.Uuid
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ connection MarketConnection @relation(fields:[connectionId],references:[id],onDelete:NoAction,onUpdate:NoAction)
 }
