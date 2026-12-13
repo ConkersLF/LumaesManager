@@ -121,14 +121,18 @@ export function CompactTag({
   label,
   tone,
   showDot = false,
+  wrap = false,
 }: {
   label: string;
   tone: StatusMeta['tone'];
   showDot?: boolean;
+  wrap?: boolean;
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[5px] px-2.5 py-1 text-xs font-medium leading-tight ${PILL_TONE_CLASSES[tone]}`}
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-medium leading-tight ${
+        wrap ? 'whitespace-normal break-words [overflow-wrap:anywhere]' : 'whitespace-nowrap'
+      } ${PILL_TONE_CLASSES[tone]}`}
     >
       {showDot ? (
         <span

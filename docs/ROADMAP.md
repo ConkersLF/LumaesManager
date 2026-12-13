@@ -1,5 +1,9 @@
 # Roadmap y puertas de fase
 
+## F10.2A · 2026-12-13
+
+[Preparación frontend](auditoria/f10-2a-preparacion-frontend/resumen.md) concluida en testing privado con cuatro consultas de lectura, 395 pruebas y 79 escenarios aprobados. [Arranque para Antigravity](auditoria/f10-2a-preparacion-frontend/guia-entorno-antigravity.md). Backend en pausa. El diseño v07 queda pendiente de autorización. Sin conexión comercial ni cambios visuales.
+
 ## Actualización vigente · Fase 3
 
 F3 implementada. F4 propuesta: acordar indicadores y primer recorrido móvil; construir lista/detalle y vista de laboratorio con datos ficticios; validar accesibilidad y filtros; probar selección, repetición y reinicio de escenarios. Cierre con recorrido reproducible y sin acceso al laboratorio en producción. [Dependencias y criterios](SIMULATION_SCENARIOS.md).

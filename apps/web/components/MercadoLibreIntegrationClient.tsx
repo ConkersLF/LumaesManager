@@ -65,9 +65,11 @@ const HERO_ICON_CLASSES: Record<StatusMeta['tone'], string> = {
 export function MercadoLibreIntegrationClient({
   appEnv,
   navigateTo,
+  embedded = false,
 }: {
   appEnv: string;
   navigateTo?: (url: string) => void;
+  embedded?: boolean;
 }) {
   const [viewKind, setViewKind] = useState<MlViewKind>('LOADING');
   const [summary, setSummary] = useState<MlConnectionSummary | null>(null);
@@ -540,21 +542,23 @@ export function MercadoLibreIntegrationClient({
 
   return (
     <div className="space-y-3 md:space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-2.5">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[22px] lg:text-2xl">
-            Integración Mercado Libre
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-            Consulta la autorización de prueba y el estado de las credenciales en custodia.
-          </p>
-        </div>
+      {!embedded ? (
+        <header className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[22px] lg:text-2xl">
+              Integración Mercado Libre
+            </h1>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
+              Consulta la autorización de prueba y el estado de las credenciales en custodia.
+            </p>
+          </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)]">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-          <span>Simulación · {appEnv}</span>
-        </span>
-      </header>
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)]">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+            <span>Simulación · {appEnv}</span>
+          </span>
+        </header>
+      ) : null}
 
       <section
         aria-label="Condiciones del entorno de prueba"

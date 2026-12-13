@@ -83,6 +83,7 @@ function isLabEnvelope<T>(payload: unknown): payload is LabEnvelope<T> {
 }
 
 export function DashboardClient({
+  embedded = false,
   labEnabled,
   initialOperation,
   initialSummary,
@@ -92,6 +93,7 @@ export function DashboardClient({
   initialUrgentSource,
   initialUrgentError,
 }: {
+  embedded?: boolean;
   labEnabled: boolean;
   initialOperation: OperationStatusSummary;
   initialSummary: LabDashboardSummary | null;
@@ -308,24 +310,25 @@ export function DashboardClient({
 
   return (
     <div className="space-y-3 md:space-y-4">
-      {/* Encabezado limpio + indicador discreto de simulación */}
-      <header className="flex flex-wrap items-start justify-between gap-2.5">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[22px] lg:text-2xl">
-            Estado del sistema
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-            Resumen operativo de atención y pedidos pendientes.
-          </p>
-        </div>
+      {!embedded ? (
+        <header className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[22px] lg:text-2xl">
+              Estado del sistema
+            </h1>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
+              Resumen operativo de atención y pedidos pendientes.
+            </p>
+          </div>
 
-        {initialOperation.isSimulation ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)] whitespace-nowrap">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-            <span>Simulación · {initialOperation.appEnv}</span>
-          </span>
-        ) : null}
-      </header>
+          {initialOperation.isSimulation ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)] whitespace-nowrap">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+              <span>Simulación · {initialOperation.appEnv}</span>
+            </span>
+          ) : null}
+        </header>
+      ) : null}
 
       {/* Band 1: Estado de operación */}
       <section

@@ -15,7 +15,7 @@ type Rule={item:string;variation:string|null;ref:string;kind:'engraving'|'standa
 type Mode='initial'|'incremental'|'reconcile'|'missed';
 type Hook=(phase:'reserved'|'read'|'committed'|'page'|'confirmed')=>Promise<void>;
 const digest=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
-const scopeOf=(c:Context)=>'contract:testing:'+digest([c.businessId,c.connectionId,c.generation,c.application,c.seller,c.site,c.environment,c.provider,c.kind]);
+export const scopeOf=(c:Pick<Context,'businessId'|'connectionId'|'generation'|'application'|'seller'|'site'|'environment'|'provider'|'kind'>)=>'contract:testing:'+digest([c.businessId,c.connectionId,c.generation,c.application,c.seller,c.site,c.environment,c.provider,c.kind]);
 const category=(e:unknown)=>e instanceof Failure?e.category:'storage';
 const stamp=(s:string|null)=>s?new Date(s):null;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -287,9 +287,14 @@ export class Sales {
     if(!actor||typeof actor.digest!=='string'||!/^[0-9a-f]{64}$/.test(actor.digest)||
       typeof actor.userId!=='string'||!uuid.test(actor.userId))fail('unauthorized');
     if(scopeOf(await this.market.salesContext(actor))!==this.scope)fail('stale');
-    const scope=this.scope;
+    return salesSummary(this.db,this.scope);
+  }
+}
+
+export async function salesSummary(db:Pick<Database,'salesNotice'|'salesOrder'|'salesCursor'|'salesShipment'>,scope:string){
+
     const pending={scope,status:{in:['PENDING','LEASED']}};
-    const db=this.db;
+
     const [groups,duplicates,orders,review,incomplete,oldest,cursors,logisticsReview]=await Promise.all([
       db.salesNotice.groupBy({by:['status','error'],where:{scope},_count:true}),
       db.salesNotice.aggregate({where:{scope},_sum:{duplicates:true}}),
@@ -301,4 +306,3 @@ export class Sales {
     return {groups,logisticsReview,duplicates:duplicates._sum.duplicates??0,orders,review,incomplete,cursors,
       oldestMs:oldest?Math.max(0,Date.now()-+oldest.received):null,automationAllowed:false};
   }
-}

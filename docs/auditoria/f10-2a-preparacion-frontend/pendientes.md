@@ -1,0 +1,8 @@
+# Límites y siguientes decisiones
+
+1. La instantánea presenta ventas de contrato. No hay conexión comercial, exposición pública, envío de mensajes, lectura que marque mensajes, automatización ni controles operativos. market_disabled sigue vigente.
+2. Mantener visible gap en missed_feeds. Una página completa no demuestra cobertura de todo el período. R2 sigue abierto en producción. La disponibilidad continua, alertas persistentes y salud por réplica requieren supervisor. No interpretar unknown como operativo ni como fallo confirmado.
+3. Faltan OAuth entre sitios registrables distintos, salida comercial autorizada, origen confiable de eventos, alta independiente, custodia externa, renew operativo definitivo, Redis protegido, respaldo, corte coordinado, autenticación reforzada y aprobaciones de plataforma y propietario. No se tocaron las 98 obligaciones históricas en cuarentena.
+4. El dashboard usa observed. Fecha de compra, título, historial detallado de logística y métricas comerciales sin respaldo no están disponibles. Conservar null y valores textuales. No extrapolar indicadores temporales de notificaciones globales.
+5. El entorno local requiere PowerShell 7 y Docker Desktop. La entrada efímera limita la confianza a una huella por perfil. El arranque interactivo de Edge queda sujeto a política del equipo. No compartir archivos privados. Revisar retención de perfiles, generaciones, imágenes y volúmenes en una actividad separada sin limpieza automática.
+6. Pausa de backend. Próximo trabajo propuesto para ChatGPT y Antigravity, diseño e implementación visual v07 con autorización posterior. F10.2B, F11, F12 y UI v07 a v10 permanecen sin iniciar.

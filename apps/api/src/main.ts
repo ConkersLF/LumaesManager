@@ -1,3 +1,4 @@
+import {registerSnapshots} from './admin-sales';
 import 'reflect-metadata';
 import { endpoint,registerInbox } from './inbox';
 import { AdminAuth } from './admin-auth';
@@ -188,6 +189,7 @@ async function start() {
     if(synthetic && req.method==='POST' && req.routeOptions.url===endpoint)return;
     return auth.guard(req,reply);
   });
+  if(runtime.simulation && runtime.environment==='testing' && process.env.FRONTEND_TEST==='private')registerSnapshots(server,app.get(Dependencies).db);
   if(synthetic)registerInbox(server,app.get(Dependencies).db);
   if (runtime.environment==='testing' && runtime.simulation && process.env.F05_SECRET) {
     if(process.env.VAULT_ACTIVE) server.route({method:['GET','POST'],url:'/auth/mercadolibre/connection',

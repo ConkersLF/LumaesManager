@@ -1,9 +1,9 @@
 import { headers } from 'next/headers';
-import { requireAdmin } from '../../lib/admin-session';
 import { notFound } from 'next/navigation';
 import { AppShell } from '../../components/AppShell';
-import { isMlIntegrationAuthorizedServer } from '../../lib/ml-integration-server';
 import { OrdersWorkspace } from '../../components/OrdersWorkspace';
+import { PedidosHubClient, type LabBootstrapState } from '../../components/PedidosHubClient';
+import { requireAdmin } from '../../lib/admin-session';
 import {
   parseDispatchParam,
   parseInstructionStatusParam,
@@ -11,12 +11,18 @@ import {
   parseQueueParam,
 } from '../../lib/bff-guards';
 import {
+  parseInitialContractQuery,
+  resolveInitialPedidosSource,
+} from '../../lib/contract-sales';
+import { isContractSalesAuthorizedServer } from '../../lib/contract-sales-server';
+import {
   currentAppEnv,
   isLabAuthorizedEnv,
   loadLabListingRules,
   loadLabOrders,
   loadLabSummary,
 } from '../../lib/lab-client';
+import { isMlIntegrationAuthorizedServer } from '../../lib/ml-integration-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,77 +36,83 @@ export default async function PedidosPage({
     notFound();
   }
 
-  const raw = await searchParams;
+  const [raw, requestHeaders] = await Promise.all([searchParams, headers()]);
   const pick = (key: string): string | null => {
     const val = raw[key];
     return typeof val === 'string' ? val : null;
   };
 
-  const queue = parseQueueParam(pick('queue'));
-  const dispatch = parseDispatchParam(pick('dispatch'));
-  const instructionStatus = parseInstructionStatusParam(pick('instructionStatus'));
-  const q = pick('q') ?? '';
-  const paymentStatus = pick('paymentStatus') ?? '';
-  const personalizedRaw = pick('personalized');
-  const personalized = parsePersonalizedParam(personalizedRaw);
-  const selectedId = pick('selected');
-
-  const [summaryRes, ordersRes, rulesRes] = await Promise.all([
-    loadLabSummary(),
-    loadLabOrders({
-      queue,
-      dispatch,
-      instructionStatus,
-      q,
-      paymentStatus,
-      personalized,
-      limit: 20,
-    }),
-    loadLabListingRules(),
-  ]);
-
   const appEnv = currentAppEnv();
-  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(await headers());
+  const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(requestHeaders);
+  const contractEnabled = isContractSalesAuthorizedServer(requestHeaders);
+  const initialSource = resolveInitialPedidosSource(pick, contractEnabled);
 
-  if (!summaryRes.ok || !ordersRes.ok) {
-    const err = !summaryRes.ok ? summaryRes.error : !ordersRes.ok ? ordersRes.error : null;
-    return (
-      <AppShell
-        appEnv={appEnv}
-        labEnabled
-        mlIntegrationEnabled={mlIntegrationEnabled}
-        variant="orders"
-      >
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-600/50 bg-rose-50 p-6 text-rose-950 dark:bg-rose-950/50 dark:text-rose-100"
-        >
-          <h1 className="text-xl font-semibold">
-            No se pudo cargar la bandeja de pedidos
-          </h1>
-          <p className="mt-2 text-sm">
-            {err?.message ?? 'Error de conexión con la API local.'}
-            {err?.requestId ? ` · Correlación: ${err.requestId}` : ''}
-          </p>
-        </div>
-      </AppShell>
-    );
-  }
+  const initialContract = parseInitialContractQuery(pick);
 
-  return (
-    <AppShell
-      appEnv={appEnv}
-      labEnabled
-      mlIntegrationEnabled={mlIntegrationEnabled}
-      variant="orders"
-    >
-      <OrdersWorkspace
-        appEnv={appEnv}
-        initialSummary={summaryRes.result.data}
-        initialOrders={ordersRes.result.data}
-        initialSource={ordersRes.result.source}
-        initialListingRules={rulesRes.ok ? rulesRes.result.data : []}
-        initialFilters={{
+  let labData: LabBootstrapState | null = null;
+  let labError: string | null = null;
+
+  if (!contractEnabled || initialSource === 'lab') {
+    const queue = parseQueueParam(pick('queue'));
+    const dispatch = parseDispatchParam(pick('dispatch'));
+    const instructionStatus = parseInstructionStatusParam(pick('instructionStatus'));
+    const q = pick('q') ?? '';
+    const paymentStatus = pick('paymentStatus') ?? '';
+    const personalizedRaw = pick('personalized');
+    const personalized = parsePersonalizedParam(personalizedRaw);
+    const selectedId = pick('selected');
+
+    const [summaryRes, ordersRes, rulesRes] = await Promise.all([
+      loadLabSummary(),
+      loadLabOrders({
+        queue,
+        dispatch,
+        instructionStatus,
+        q,
+        paymentStatus,
+        personalized,
+        limit: 20,
+      }),
+      loadLabListingRules(),
+    ]);
+
+    if (!summaryRes.ok || !ordersRes.ok) {
+      const err = !summaryRes.ok
+        ? summaryRes.error
+        : !ordersRes.ok
+          ? ordersRes.error
+          : null;
+      const errText = `${err?.message ?? 'Error de conexión con la API local.'}${
+        err?.requestId ? ` · Correlación: ${err.requestId}` : ''
+      }`;
+      if (!contractEnabled) {
+        return (
+          <AppShell
+            appEnv={appEnv}
+            labEnabled
+            mlIntegrationEnabled={mlIntegrationEnabled}
+            variant="orders"
+          >
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-600/50 bg-rose-50 p-6 text-rose-950 dark:bg-rose-950/50 dark:text-rose-100"
+            >
+              <h1 className="text-xl font-semibold">
+                No se pudo cargar la bandeja de pedidos
+              </h1>
+              <p className="mt-2 text-sm">{errText}</p>
+            </div>
+          </AppShell>
+        );
+      }
+      labError = errText;
+    } else {
+      labData = {
+        summary: summaryRes.result.data,
+        orders: ordersRes.result.data,
+        source: ordersRes.result.source,
+        listingRules: rulesRes.ok ? rulesRes.result.data : [],
+        filters: {
           queue,
           dispatch,
           instructionStatus,
@@ -112,9 +124,40 @@ export default async function PedidosPage({
               : personalizedRaw === 'false'
                 ? 'false'
                 : 'all',
-        }}
-        initialSelectedId={selectedId}
-      />
+        },
+        selectedId,
+      };
+    }
+  }
+
+  return (
+    <AppShell
+      appEnv={appEnv}
+      labEnabled
+      mlIntegrationEnabled={mlIntegrationEnabled}
+      variant="orders"
+    >
+      {contractEnabled ? (
+        <PedidosHubClient
+          appEnv={appEnv}
+          initialSource={initialSource}
+          initialContractFilters={initialContract.filters}
+          initialContractLimit={initialContract.limit}
+          initialContractOffset={initialContract.offset}
+          initialLabData={labData}
+          initialLabError={labError}
+        />
+      ) : labData ? (
+        <OrdersWorkspace
+          appEnv={appEnv}
+          initialSummary={labData.summary}
+          initialOrders={labData.orders}
+          initialSource={labData.source}
+          initialListingRules={labData.listingRules}
+          initialFilters={labData.filters}
+          initialSelectedId={labData.selectedId}
+        />
+      ) : null}
     </AppShell>
   );
 }
