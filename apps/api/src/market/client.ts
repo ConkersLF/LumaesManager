@@ -1,3 +1,4 @@
+import {Interlock,privateTLS,WireError,type Capability} from './network';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as pause} from 'node:timers/promises';
 import {localResources, requireTesting} from '@lumaes/config';
@@ -27,7 +28,7 @@ export function check(b:Binding){
   id(b.application);id(b.seller);
 }
 export type Topic='orders_v2'|'messages'|'payments'|'shipments'|'items';
-export type Page={limit:number;offset:number};
+export type Page={limit:number;offset:number;window?:{from:string;to:string}};
 export type Query={op:'identity'}|{op:'order'|'item'|'shipment'|'shipmentOrders';id:string}|
   {op:'search';page:Page}|{op:'conversation';pack:string;page:Page}|{op:'missed';topic:Topic;page:Page};
 type TokenRequest={op:'exchange';code:string;verifier:string}|{op:'renew';refresh:string};
@@ -48,7 +49,13 @@ function build(b:Binding,q:Operation,credential:string):Plan{
   switch(q.op){
     case 'identity':path='/users/me';break;
     case 'order':path='/orders/'+id(q.id);break;
-    case 'search':path='/orders/search';params={seller:b.seller,...pagination(q.page)};break;
+    case 'search':path='/orders/search';params={seller:b.seller,...pagination(q.page)};
+      if(q.page.window){
+        const {from,to}=q.page.window;
+        if(![from,to].every(x=>typeof x==='string'&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x)||from>=to)fail('invalid');
+        Object.assign(params,{'order.date_created.from':from,'order.date_created.to':to,sort:'date_asc'});
+      }
+      break;
     case 'item':path='/items/'+listing(q.id);params={include_attributes:'all'};break;
     case 'shipment':path='/shipments/'+id(q.id);headers['x-format-new']='true';break;
     case 'shipmentOrders':path='/shipments/'+id(q.id)+'/orders';headers['X-New-Domain']='true';break;
@@ -93,23 +100,44 @@ export type Observation=Omit<Plan,'body'|'headers'>&{bearer:boolean;headers:Reco
 export interface Transport { send(plan:Plan,signal:AbortSignal):Promise<Reply> }
 const transports=new WeakSet<Transport>();
 const approved=new WeakSet<Plan>();
-// Closed in-memory transport. No HTTP implementation, socket, redirect or user callback.
+const capability:Record<Operation['op'],Capability>={identity:'identity',exchange:'oauth',renew:'renew',order:'orders',search:'orders',
+  item:'items',shipment:'shipments',shipmentOrders:'shipments',conversation:'messages',missed:'feeds'};
 export class Controlled implements Transport {
   readonly seen:Observation[]=[];
   readonly metrics:Metric[]=[];
   readonly #replies:Reply[];
-  constructor(replies:Reply[]){
+  readonly #tls?:{gate:Interlock;ca:Buffer;port:number};
+  constructor(replies:Reply[],tls?:{gate:Interlock;ca:Buffer;port:number}){
+    if(tls){
+      if(!(tls.gate instanceof Interlock)||replies.length)fail('blocked');
+      this.#tls={...tls};
+    }
     guard();
     if(new.target!==Controlled)fail('blocked');
     this.#replies=replies;
     transports.add(this);
   }
-  async send(plan:Plan,signal:AbortSignal){
+  get policy(){return this.#tls?.gate}
+  authorize(cap:Capability,b:Binding,row?:{id:string;generation:string}){
+    guard();
+    if(this.#tls&&!this.#tls.gate.allows(cap,b,row))fail('blocked');
+  }
+  async send(plan:Plan,signal:AbortSignal,max=1048576){
     guard();
     if(!approved.delete(plan))fail('blocked');
     const u=new URL(plan.url);
     if(u.origin!==api||u.username||u.password||u.hash||plan.redirect!=='error'||
       (plan.method==='POST'?u.pathname!=='/oauth/token':plan.method!=='GET')||u.searchParams.has('access_token'))fail('blocked');
+    if(this.#tls){
+      const {gate,ca,port}=this.#tls;
+      const timer=setInterval(()=>{void gate.stopped},50);
+      try{return await privateTLS(plan,ca,port,AbortSignal.any([signal,gate.signal]),max)}
+      catch(e){
+        if(gate.stopped)fail('blocked');
+        if(e instanceof WireError)fail(e.message as Fault);
+        fail('unavailable');
+      }finally{clearInterval(timer)}
+    }
     const {authorization,...headers}=plan.headers;
     this.seen.push({method:plan.method,url:plan.url,headers,redirect:'error',bearer:!!authorization?.startsWith('Bearer '),
       fields:[...new URLSearchParams(plan.body).keys()]});
@@ -143,8 +171,10 @@ export async function request(b:Binding,q:Operation,credential:string,transport:
     try{
       if(abort.aborted)fail(signal?.aborted?'cancelled':'timeout');
       check(b);
+      t.authorize(capability[q.op],b);
       approved.add(plan);
-      const r=await select(t).send(plan,abort);
+      const r=await select(t).send(plan,abort,maxBytes);
+      t.authorize(capability[q.op],b);
       status=r.status;
       if(Buffer.byteLength(r.body)>maxBytes)fail('oversize');
       if(status>=300&&status<400)fail('redirect');
@@ -169,7 +199,7 @@ export async function request(b:Binding,q:Operation,credential:string,transport:
       if(abort.aborted)fail(signal?.aborted?'cancelled':'timeout');
       if(e instanceof Failure)throw e;
       fail('unavailable');
-    }finally{t.metrics.push({op:q.op,correlation,attempt,status,ms:Date.now()-start})}
+    }finally{if(t.metrics.length>=512)t.metrics.shift();t.metrics.push({op:q.op,correlation,attempt,status,ms:Date.now()-start})}
   }
   return fail('unavailable');
 }

@@ -1,0 +1,12 @@
+# Test-only image. Pass the locally built deps and application images from the same source.
+ARG APP
+ARG DEPS
+FROM ${APP} AS tested
+FROM ${DEPS}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends chromium libnss3-tools fonts-liberation \
+ && npm install --prefix /runner --no-audit --no-fund playwright-core@1.57.0
+COPY --from=tested /workspace /workspace
+WORKDIR /workspace
+USER node
+CMD ["node","scripts/monitor.cjs"]

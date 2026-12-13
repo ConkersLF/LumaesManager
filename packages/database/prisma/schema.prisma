@@ -276,6 +276,7 @@ model FixtureEffect {
 }
 
 model MarketConnection {
+ notices SalesNotice[]
  id String @id @db.Uuid
  businessId String @db.Uuid
  actorId String @db.Uuid
@@ -317,4 +318,119 @@ model MarketAudit {
  attempt String? @db.Uuid
  createdAt DateTime @default(now()) @db.Timestamptz(3)
  connection MarketConnection @relation(fields:[connectionId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+model SalesNotice {
+ id String @id @db.Uuid
+ scope String
+ connectionId String @db.Uuid
+ generation String @db.Uuid
+ businessId String @db.Uuid
+ application String
+ seller String
+ site String
+ environment String
+ topic String
+ event String?
+ resource String
+ reported DateTime? @db.Timestamptz(3)
+ received DateTime @db.Timestamptz(3)
+ duplicates Int
+ collision Boolean
+ status String
+ owner String? @db.Uuid
+ attempts Int
+ due DateTime @db.Timestamptz(3)
+ error String?
+ finished DateTime? @db.Timestamptz(3)
+ @@unique([scope,topic,event])
+ @@index([scope,status,due])
+ connection MarketConnection @relation(fields:[connectionId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+model SalesOrder {
+ id String @id @db.Uuid
+ scope String
+ external String
+ updated DateTime? @db.Timestamptz(3)
+ observed DateTime @db.Timestamptz(3)
+ synced DateTime @db.Timestamptz(3)
+ status String
+ currency String?
+ total Decimal? @db.Decimal(60,20)
+ paid Decimal? @db.Decimal(60,20)
+ pack String?
+ shipment String?
+ cancellation Json
+ payments Json
+ quality String
+ reasons String[]
+ reconcile Boolean
+ revision String
+ automationAllowed Boolean
+ @@unique([scope,external])
+ lines SalesLine[]
+}
+
+model SalesLine {
+ id String @id @db.Uuid
+ orderId String @db.Uuid
+ identity String
+ item String
+ variation String?
+ sku String?
+ quantity Decimal @db.Decimal(30,0)
+ price Decimal? @db.Decimal(60,20)
+ currency String?
+ classification String
+ rule String?
+ quality String
+ active Boolean
+ @@unique([orderId,identity])
+ order SalesOrder @relation(fields:[orderId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+}
+
+model SalesEffect {
+ id String @id @db.Uuid
+ scope String
+ resource String
+ purpose String
+ revision String
+ created DateTime @db.Timestamptz(3)
+ @@unique([scope,resource,purpose,revision])
+}
+
+model SalesCursor {
+ id String @id @db.Uuid
+ scope String
+ mode String
+ topic String
+ start DateTime @db.Timestamptz(3)
+ end DateTime @db.Timestamptz(3)
+ offset Int
+ lastPage Int
+ total Int?
+ signatures String[]
+ gap Boolean
+ error String?
+ updated DateTime @db.Timestamptz(3)
+ complete Boolean
+ version Int
+ @@unique([scope,mode,topic])
+}
+
+
+model SalesShipment {
+ id String @id @db.Uuid
+ scope String
+ external String
+ updated DateTime? @db.Timestamptz(3)
+ observed DateTime @db.Timestamptz(3)
+ revision String
+ status String
+ substatus String?
+ mode String?
+ logisticType String?
+ reconcile Boolean
+ @@unique([scope,external])
 }

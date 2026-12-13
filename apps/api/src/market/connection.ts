@@ -1,3 +1,4 @@
+import type {Capability} from './network';
 import {createCipheriv,createDecipheriv,createHash,createHmac,randomBytes,randomUUID} from 'node:crypto';
 import type {Redis} from 'ioredis';
 import {readConfig} from '@lumaes/config';
@@ -86,6 +87,11 @@ export class Market {
     this.#p={...policy,permissions:[...policy.permissions],requiredScopes:[...policy.requiredScopes]};
     this.#t=select(transport);
   }
+  permit(cap:Capability,row?:{id:string;generation:string}){
+    this.#t.authorize(cap,this.#b,row);
+  }
+  get gate(){return this.#t.policy}
+  get metrics(){return this.#t.metrics.slice()}
   private async session(actor:Actor,db:Pick<Database,'adminSession'>=this.db){
     check(this.#b);
     const now=new Date();
@@ -94,13 +100,28 @@ export class Market {
         roles:{some:{role:{code:ownerRole}}}}},select:{userId:true}});
     if(!match)fail('unauthorized');
   }
+  async credentialStatus(actor:Actor){
+    if(!actor||!actor.userId||!actor.digest)fail('unauthorized');
+    await this.session(actor);
+    return this.db.marketConnection.findFirst({where:this.#b,
+      select:{status:true,expiresAt:true,reviewAt:true,renewedAt:true}});
+  }
+  async salesContext(actor?:Actor){
+    if(actor)await this.session(actor);
+    const r=await this.current();
+    if(!r||r.status!=='CONNECTED'||!r.permissions.includes('orders')||!this.#p.permissions.includes('orders'))fail('blocked');
+    return {...this.#b,connectionId:r.id,generation:r.generation};
+  }
   private async current(){
     check(this.#b);
     return this.db.marketConnection.findFirst({where:this.#b});
   }
   private async context(actor:Actor){
     await this.session(actor);
-    const generation=(await this.current())?.generation??'initial';
+    this.permit('oauth');
+    const row=await this.current();
+    this.permit('oauth',row??{id:'initial',generation:'initial'});
+    const generation=row?.generation??'initial';
     return {generation,binding:digest(JSON.stringify([this.#b,actor.userId,actor.digest,generation,redirect]))};
   }
   private verifier(state:string,n:string){
@@ -125,9 +146,11 @@ export class Market {
     if(typeof n!=='string')fail('stale');
     if(!code)fail('unauthorized');
     const b=this.#b,p=this.#p;
+    this.permit('oauth');
     const g=grant(await request(b,{op:'exchange',code,verifier:this.verifier(state,n)},p.clientSecret,this.#t),b,p);
     await this.verify(g.access);
     return this.db.$transaction(async tx=>{
+      this.permit('oauth');
       await this.session(actor,tx);
       const old=await tx.marketConnection.findFirst({where:b});
       if((old?.generation??'initial')!==generation)fail('stale');
@@ -165,8 +188,10 @@ export class Market {
     });
   }
   async review(){
+    this.permit('renew');
     const r=await this.current();
     if(!r)return false;
+    this.permit('renew',r);
     if(r.status==='REFRESHING'&&r.startedAt&&+r.startedAt<Date.now()-30000)await this.finish(r,'uncertain');
     if(r.status!=='CONNECTED'||+r.reviewAt>Date.now())return false;
     if(!r.permissions.includes('identity')||!this.#p.requiredScopes.every(s=>r.scopes.includes(s)))fail('permissions');
@@ -181,6 +206,7 @@ export class Market {
     if(!claimed)return false;
     try{
       check(this.#b);
+      this.permit('renew',r);
       const previous=open(r,this.#p,'refresh');
       const oldAccess=open(r,this.#p,'access');
       const fence={...this.#b,id:r.id,version:r.version,status:'REFRESHING',attempt};
@@ -191,6 +217,7 @@ export class Market {
       const next={...r,version:r.version+1,scopes:g.scopes,expiresAt:g.expiresAt,attempt};
       const pair=seal(next,this.#p,g.access,g.refresh);
       return await this.db.$transaction(async tx=>{
+        this.permit('renew',r);
         const result=await tx.marketConnection.updateMany({where:fence,data:{...pair,...clear,status:'CONNECTED',
           version:next.version,scopes:g.scopes,expiresAt:g.expiresAt,reviewAt:g.reviewAt,renewedAt:g.now,error:null}});
         if(result.count)await tx.marketAudit.create({data:events(next,'renewed')});
@@ -204,6 +231,7 @@ export class Market {
   async rekey(){
     const row=await this.current();
     if(!row||row.status!=='CONNECTED'||row.kid===this.#p.kid)return false;
+    this.permit('renew',row);
     const pair=seal(row,this.#p,open(row,this.#p,'access'),open(row,this.#p,'refresh'));
     return this.db.$transaction(async tx=>{
       const n=await tx.marketConnection.updateMany({where:{...this.#b,id:row.id,version:row.version,
@@ -213,8 +241,10 @@ export class Market {
     });
   }
   private async read(permission:Permission,q:Query,signal?:AbortSignal){
+    this.permit(permission);
     const r=await this.current();
     if(!r)fail('missing');
+    this.permit(permission,r);
     if(r.status==='REVOKED')fail('revoked');
     if(r.status!=='CONNECTED')fail('blocked');
     if(!this.#p.permissions.includes(permission)||!r.permissions.includes(permission)||
@@ -237,7 +267,7 @@ export class Market {
   async identity(){return me(await this.read('identity',{op:'identity'}),this.#b)}
   async order(id:string,signal?:AbortSignal){return order(await this.read('orders',{op:'order',id},signal),this.#b,id)}
   async payments(id:string){return (await this.order(id)).payments}
-  async search(page:Page){return orders(await this.read('orders',{op:'search',page}),this.#b)}
+  async search(page:Page,signal?:AbortSignal){return orders(await this.read('orders',{op:'search',page},signal),this.#b)}
   async item(id:string){return item(await this.read('items',{op:'item',id}),this.#b,id)}
   async shipment(id:string){return shipment(await this.read('shipments',{op:'shipment',id}),this.#b,id)}
   async shipmentOrders(id:string){
@@ -253,8 +283,8 @@ export class Market {
   async conversation(pack:string,page:Page){
     return conversation(await this.read('messages',{op:'conversation',pack,page}),this.#b,pack);
   }
-  async missed(topic:Topic,page:Page){
-    return missed(await this.read('feeds',{op:'missed',topic,page}),this.#b,topic);
+  async missed(topic:Topic,page:Page,signal?:AbortSignal){
+    return missed(await this.read('feeds',{op:'missed',topic,page},signal),this.#b,topic);
   }
 }
 type FaultReason=Failure['category'];
@@ -269,4 +299,3 @@ export async function reviewDue(connections:readonly Market[]){
   }
   return result;
 }
-

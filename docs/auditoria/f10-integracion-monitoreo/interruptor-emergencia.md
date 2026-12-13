@@ -1,0 +1,7 @@
+# Corte y recuperación
+
+La concesión del proceso incluye una época UUID. El archivo de autorización externo debe contener la misma época. Un archivo ausente, ilegible, distinto o sustituido por STOP dispara el bloqueo local irreversible de esa instancia. El operador debe distribuir el mismo archivo protegido a todas las réplicas. Sustituirlo atómicamente, registrar el incidente y verificar cada réplica. La marca no depende de PostgreSQL ni de Redis. El ensayo comprobó reapertura denegada al reconstruir la instancia con el corte vigente.
+
+Al iniciar cada operación se evalúan permisos. El transporte vigila el archivo cada 50 ms durante la petición y comprueba de nuevo al recibir. Las reservas ya tomadas permanecen recuperables. El consumidor vuelve a comprobar antes de proyectar y la transacción verifica la barrera. El receptor suspendido devuelve 503. No se borran obligaciones. Una operación SQL ya encaminada al commit puede concluir. Se debe consultar su estado antes de reintentar.
+
+Si el proveedor pudo consumir una renovación, pasar a incertidumbre sin repetir. Una petición enviada no puede retirarse por garantía local. Para recuperar, validar incidente, credenciales, proyecciones y huecos, aprobar una época nueva, distribuirla por canal restringido y recomponer servicios de manera gradual. La marca externa y el control de quién puede cambiarla deben protegerse fuera de la imagen. No existe una ruta web para reactivar.

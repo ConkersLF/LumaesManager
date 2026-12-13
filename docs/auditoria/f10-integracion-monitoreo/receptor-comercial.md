@@ -1,0 +1,7 @@
+# Canal privado
+
+POST /webhooks/mercadolibre solo en listener HTTPS de prueba. El ensayo separa el socket mTLS 9443 del navegador. El proxy de contrato debe presentar certificado de cliente confiable e identidad proxy.contract.test. El manejador no confía en X-Forwarded-For ni en un encabezado inventado de firma. Método, application/json, máximo 16384 bytes, tópico, aplicación, vendedor y ruta normalizada se validan antes del acuse. Sales.receive confirma en PostgreSQL y responde 200 tras commit. 400 entrada inválida, 403 canal no autenticado, 405 método, 413 exceso y 503 indisponibilidad o suspensión.
+
+[Notificaciones oficiales Marketplace](https://developers.mercadolibre.com.mx/productos-recibe-notificaciones/) recomienda respuesta rápida y describe direcciones de origen. Antes de publicar revisar la lista actual aplicable en el borde, comprobar el par de red y el proxy, limitar tasa y registrar solo agregados. No se verificó una firma criptográfica de Marketplace aplicable a esta ruta. El mTLS privado autentica al proxy de prueba, nunca acredita que Mercado Libre haya originado un evento. No se extrapola la firma de Mercado Pago.
+
+orders_v2 y shipments tienen proyector. messages, payments e items válidos quedan en REVIEW con categoría unsupported. Un aviso es una señal. El estado se consulta por el recurso tipado. La futura URL https://api.lumaes.store/webhooks/mercadolibre no está registrada ni publicada. R2 comercial abierto.
