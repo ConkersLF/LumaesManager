@@ -11,7 +11,7 @@ import type {Sales} from './sales';
 
 const hash=(x:string)=>createHash('sha256').update(x).digest('hex');
 const nonce=()=>randomBytes(32).toString('base64url');
-const manager='https://manager.contract.test:8443',api='https://api.contract.test:8443';
+const manager='https://manager.lumaes.test:8443',api='https://api.lumaes.test:8443';
 const callback='/auth/mercadolibre/callback';
 const valid=(s:string|null|undefined):s is string=>!!s&&/^[\w-]{43}$/.test(s);
 function cookie(req:IncomingMessage,key:string){
@@ -66,7 +66,7 @@ export class Operations {
       const start=resume?old.start:new Date(mode==='incremental'&&last?Math.max(+last.end,+end-lookback):
         mode==='missed'&&last?+last.end-300000:+end-lookback);
       if(last&&+start>+last.end)this.alert('gap');
-      const result=await this.sales.page(mode,start,end,signal);
+      const result=await this.sales.page(mode,start,end,signal,topic,+time);
       if(result.gap)this.alert('gap');
       return true;
     },{timeout:15000});
@@ -203,7 +203,7 @@ export class Gateway {
           const browser=nonce();
           await this.put('browser:'+hash(state),{binding:hash(browser),session:record.session});
           res.setHeader('set-cookie','__Host-flow='+browser+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=120');
-          return go('https://provider.contract.test:8443/authorize?'+record.query);
+          return go('https://provider.marketplace.test:8443/authorize?'+record.query);
         }
         const code=q.get('code');
         if(p!==callback||!valid(state)||q.size!==2||!code||!/^[-\w.]{1,2048}$/.test(code))return send(400);
@@ -211,6 +211,7 @@ export class Gateway {
         await this.put('finish:'+flow.session,{binding:flow.session,code,state});
         return go(manager+'/continue');
       }
+      if(p==='/continue'&&url.search)return send(400);
       if(post&&req.headers.origin!==manager)return send(403);
       if(p==='/continue'&&req.method==='GET'&&!url.search){
         const once=nonce();
@@ -251,4 +252,3 @@ export class Gateway {
     }
   }
 }
-

@@ -1,0 +1,7 @@
+# Renovación y recuperación
+
+Se conserva la coordinación por versión. Antes de utilizar credenciales se comprueban vínculo, generación y capacidad. Un único reclamante renueva. Confirmar ambos valores cifrados y la nueva versión en una transacción condicionada al titular vigente. Una respuesta tardía o una generación anterior no debe sobrescribir la actual. Si el proceso cae después de reclamar o el proveedor pudo consumir la solicitud, pasar a revisión, suspender reintentos y requerir reautorización. La revocación invalida la generación anterior.
+
+La suite de custodia ensaya competencia, terminaciones en claimed y received, timeout y respuesta tardía. El monitor simula incertidumbre. Una consulta puntual puede terminar antes de renovar y cerrar acceso al vencer. El servicio continuo requiere supervisar Renew y ensayar restauración en infraestructura definitiva.
+
+Las 98 obligaciones REVIEW de F10.1 siguen sin intervención. Trabajar sobre copia de sólo lectura, inventariar por negocio, generación, recurso, evento y efecto. Contrastar individualmente el estado persistido, la deduplicación y el resultado autorizado. Clasificar cada una como ya aplicada, pendiente demostrada o incierta. Sólo una pendiente demostrada podrá reencolarse bajo autorización individual, con clave idempotente original y auditoría antes y después. Conservar las inciertas en revisión. Detener al primer conflicto.

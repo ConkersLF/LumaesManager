@@ -1,0 +1,7 @@
+# Egreso del laboratorio
+
+Antes los servicios se veían en una red común. compose.audit.yaml limita las rutas de red en tres segmentos internos sin publicaciones al host. El adaptador sólo abre TLS a loopback con CA explícita y agente propio. La lista de rutas se evalúa antes de enviar autorización. Se cuentan rechazos en deniedEgress sin copiar URLs ni cabeceras. La selección no depende de DNS, cambios de resolución o proxies ambientales.
+
+docker network inspect confirmó tres redes internal. El Worker resolvió postgres-testing y wiremock. Al resolver web y oauthfake obtuvo EAI_AGAIN. La topología impide acceso directo del frontend a los almacenes. PostgreSQL y Redis siguen compartiendo segmento con clientes internos. La segmentación Docker por sí sola no es un filtro por puerto ni una garantía contra un host comprometido. El contador local se pierde al reiniciar.
+
+Para producción aplicar denegación por defecto en una pasarela administrada. Sólo el conector autorizado y Renew tendrán salida al destino oficial por 443. Revalidar en cada conexión los resultados A y AAAA de un resolver controlado, rechazar direcciones locales, privadas, metadatos y redes reservadas, fijar la IP validada al socket manteniendo SNI y nombre verificado. Denegar redirecciones y proxies arbitrarios. Registrar motivo, servicio y hora. Probar cambios DNS, caídas y revocación antes del OAuth. No se alteraron controles corporativos.

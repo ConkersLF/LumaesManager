@@ -147,6 +147,7 @@ export class Market {
     if(!code)fail('unauthorized');
     const b=this.#b,p=this.#p;
     this.permit('oauth');
+    this.permit('identity');
     const g=grant(await request(b,{op:'exchange',code,verifier:this.verifier(state,n)},p.clientSecret,this.#t),b,p);
     await this.verify(g.access);
     return this.db.$transaction(async tx=>{

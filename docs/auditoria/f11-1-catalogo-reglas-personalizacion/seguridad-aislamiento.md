@@ -1,0 +1,9 @@
+# Seguridad y aislamiento
+
+El entorno de uso habitual y los perfiles lumaui102, lumareg102 y lumaaudit119 quedaron fuera de las pruebas. Se necesitaban dos bases con punto inicial conocido para migración y un contrato sin obligaciones anteriores. Se empleó una sola composición lumaaudit120 derivada del perfil privado F10.2A.2 con nombre y subred reservados tras verificar colisiones, etiquetas, directorio, montajes y ambiente. No se cambió el perfil original ni el lanzador. Se usó la imagen previa de auditoría como origen para instalar diez migraciones.
+
+Redes internal en 10.247.120.0/26, 10.247.120.64/26 y 10.247.120.128/26. Servicios web, api, worker, oauthfake, postgres, redis y wiremock. Bases lumaes_test y lumaes_fresh, volúmenes testpg y testredis del proyecto. La segunda base sólo se empleó para despliegue del esquema vacío. Sin puertos publicados. Imágenes de aplicación, dependencias y navegador locales. Ninguna limpieza global.
+
+El BFF comprueba origen, tipo de cuerpo, host, cabeceras de identidad y cookie. La guardia F04 exige la marca interna de acción, rechaza Origin directo en escrituras y comprueba sesión y rol. El servicio verifica de nuevo sesión, negocio, permisos de lectura, vendedor, generación y contrato. Las consultas no aceptan un ámbito facilitado por el cliente. El rol SQL de aplicación no puede actualizar los registros del catálogo. Se mantienen market_disabled y la separación de datos de contrato. No se consultó ningún servicio comercial.
+
+Los archivos de control y credenciales aleatorias quedan fuera del intercambio. No usar texto libre para datos personales o secretos. La restricción de caracteres no reemplaza una política de minimización. Antes de un uso comercial se necesitarían una decisión de custodia, roles y una frontera de datos distinta. No reutilizar estos registros.

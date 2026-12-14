@@ -26,11 +26,12 @@ function classify(line:Order['lines'][number],rules:readonly Rule[]){
     return {classification:r.kind,rule:r.ref};
   return {classification:candidates.length?'ambiguous':'unknown',rule:null};
 }
+export const orderRevision=(o:Order)=>digest({...o,lines:o.lines.map(l=>({...l,index:0})).sort((a,b)=>digest(a).localeCompare(digest(b)))});
 async function project(tx:Tx,scope:string,o:Order,rules:readonly Rule[],observed:Date){
   const external=o.id,updated=stamp(o.updated),now=new Date();
   const old=await tx.salesOrder.findUnique({where:{scope_external:{scope,external}}});
   const groups=o.lines.map(l=>digest([l.item,l.variation,l.sku]));
-  const revision=digest({...o,lines:o.lines.map(l=>({...l,index:0})).sort((a,b)=>digest(a).localeCompare(digest(b)))});
+  const revision=orderRevision(o);
   if(old){
     if(old.revision===revision){
       await tx.salesOrder.update({where:{id:old.id},data:{synced:now}});
@@ -92,6 +93,12 @@ async function logistics(tx:Tx,scope:string,shipment:Awaited<ReturnType<Market['
   return 'DONE';
 }
 
+// Local recovery budget. A complete provider page does not certify historical coverage.
+export function missedGap(from:number,to:number,reference:number,previousEnd?:number){
+  const budget=48*60*60*1000;
+  return to-from>budget || from<reference-budget || (previousEnd!==undefined && from>previousEnd);
+}
+
 export class Sales {
   readonly scope:string;
   private constructor(private db:Database,private market:Market,private c:Context,
@@ -140,14 +147,14 @@ export class Sales {
     const n=missed({messages:[payload]},this.c,topic).notices[0]!;
     return this.db.$transaction(async tx=>{await this.fence(tx);return this.save(tx,n)});
   }
-  async reserve(limit=20){
+  async reserve(limit=20,notice?:string){
     guard();
     this.permit('dispatch');
     if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid');
     return this.db.$transaction(async tx=>{
       await this.fence(tx);
       return tx.$queryRaw<Ticket[]>`WITH ready AS (SELECT id FROM "SalesNotice" WHERE scope=${this.scope}
-        AND status IN ('PENDING','LEASED') AND due<=now() ORDER BY due,id LIMIT ${limit} FOR UPDATE SKIP LOCKED)
+        AND (${notice??null}::uuid IS NULL OR id=${notice??null}::uuid) AND status IN ('PENDING','LEASED') AND due<=now() ORDER BY due,id LIMIT ${limit} FOR UPDATE SKIP LOCKED)
         UPDATE "SalesNotice" n SET status='LEASED',owner=gen_random_uuid(),attempts=attempts+1,
         due=now()+interval '30 seconds' FROM ready WHERE n.id=ready.id RETURNING n.id,n.owner`;
     });
@@ -221,9 +228,9 @@ export class Sales {
     }
   }
 
-  async page(mode:Mode,from:Date,to:Date,signal?:AbortSignal,topic:Topic='orders_v2'){
+  async page(mode:Mode,from:Date,to:Date,signal?:AbortSignal,topic:Topic='orders_v2',reference=Date.now()){
     guard();
-    if(!['initial','incremental','reconcile','missed'].includes(mode)||!(from<to)||
+    if(!Number.isFinite(reference)||!['initial','incremental','reconcile','missed'].includes(mode)||!(from<to)||
       (mode!=='missed'&&topic!=='orders_v2'))fail('invalid');
     this.permit(mode==='reconcile'?'reconcile':mode==='missed'?'feeds':'sync');
     const scope=this.scope,key={scope,mode,topic},where={scope_mode_topic:key};
@@ -263,7 +270,7 @@ export class Sales {
         notices.length!==Math.min(limit,Math.max(0,total-offset))||offset>total||partial||
         signatures.includes(signature)||base.total!==null&&base.total!==total)fail('incomplete');
       const complete=offset+notices.length>=total;
-      const gap=!!prior?.gap&&(!prior.error||prior.complete)||mode==='missed'&&(+from<Date.now()-172800000||!!prior&&+from>+prior.end)||
+      const gap=!!prior?.gap&&(mode==='missed'||!prior.error||prior.complete)||mode==='missed'&&missedGap(+from,+to,reference,prior?.end.getTime())||
         mode==='incremental'&&!!prior&&+start>+prior.end;
       await this.db.$transaction(async tx=>{
         await this.fence(tx);

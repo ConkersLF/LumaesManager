@@ -1,0 +1,7 @@
+# Política de transporte
+
+El cliente construía solicitudes lógicas con rutas conocidas. network.ts añade una selección cerrada por tipo, ambiente y modo. La única composición operativa exige contract, testing, simulación local y ML_MODE deshabilitado. El origen lógico es https://api.mercadolibre.com y el socket sólo admite loopback del laboratorio, SNI provider.contract.test y CA local. No se implementó un emisor productivo. Ninguna variable elige una URL comercial.
+
+Se rechazan URLs ambiguas, parámetros duplicados o de credenciales, fragmentos, métodos y rutas fuera de lista. Sólo el intercambio admite POST. La lectura de conversación exige mark_as_read falso. No se sigue Location. TLS 1.2 mínimo, comprobación de nombre, agente sin reutilización, cabeceras reconstruidas, cancelación, temporizador, límites de bytes comprimidos y expandidos, máximo ocho concurrentes y clasificación de errores. Mantener los reintentos acotados del cliente para lecturas elegibles. No repetir canjes inciertos.
+
+network.test.ts aprobó 38 casos, incluidos fallos TLS, redirección y políticas cerradas. Para una futura composición productiva exigir un tipo de vínculo independiente verificado en SQL, permisos por generación, versión del custodio y salida controlada hacia el host exacto en 443. Reutilizar las guardas de solicitudes, nunca los archivos de prueba ni el resolver privado. Si falta una condición se detiene antes del socket. Bloqueo comercial vigente desde OAuth.

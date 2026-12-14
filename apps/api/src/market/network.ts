@@ -1,4 +1,5 @@
-import {readFileSync,statSync} from 'node:fs';
+import {closeSync,constants,fstatSync,openSync,readFileSync} from 'node:fs';
+import {createPrivateKey} from 'node:crypto';
 import {request} from 'node:https';
 import {createGunzip} from 'node:zlib';
 import {Transform,Writable} from 'node:stream';
@@ -25,7 +26,7 @@ export class Interlock {
   get mode(){return this.#grant.mode}
   get stopped(){
     try{
-      if(!/^[\da-f-]{36}$/.test(this.#grant.epoch)||readFileSync(this.file,'utf8').trim()!==this.#grant.epoch)this.#stop.abort();
+      if(!/^[\da-f-]{36}$/.test(this.#grant.epoch)||readBounded(this.file,128,false).toString('utf8').trim()!==this.#grant.epoch)this.#stop.abort();
     }catch{this.#stop.abort()}
     return this.#stop.signal.aborted;
   }
@@ -41,19 +42,47 @@ export class Interlock {
       permitted.has(cap)&&g.allow.includes(cap)&&g.permissions.includes(required[cap]??cap as Permission);
   }
 }
-export function secrets(dir:string){
+function readBounded(file:string,max:number,secret:boolean){
+  const fd=openSync(file,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{
+    const s=fstatSync(fd);
+    if(!s.isFile()||s.nlink!==1||!s.size||s.size>max||(s.mode&(secret?0o077:0o022)))throw Error('secret');
+    const data=readFileSync(fd);
+    if(data.length!==s.size)throw Error('secret');
+    return data;
+  }finally{closeSync(fd)}
+}
+const roles={market:['client','pkce','vault'],api:['database','redis','admin'],worker:['database','redis'],
+  proxy:['tls-key'],renew:['client','vault','database','redis']} as const;
+export function provision(dir:string,role:keyof typeof roles,name:string){
   requireTesting();
-  const read=(file:string)=>{
-    const path=join(dir,file),s=statSync(path);
-    if(!s.isFile()||s.size!==32||s.mode&0o077)throw Error('secret');
-    return readFileSync(path);
-  };
+  if(!Object.hasOwn(roles,role)||!(roles[role] as readonly string[]).includes(name))throw Error('secret');
+  const data=readBounded(join(dir,name),name==='tls-key'?16384:32,true);
+  if(name==='tls-key'){
+    createPrivateKey(data);
+  }else if(data.length!==32||data.every(n=>n===data[0]))throw Error('secret');
+  return data;
+}
+export function secrets(dir:string){
+  const read=(file:string)=>provision(dir,'market',file);
   const [client,pkce,key]=['client','pkce','vault'].map(read);
   if(new Set([client,pkce,key].map(k=>k.toString('hex'))).size!==3)throw Error('secret');
   return {clientSecret:client.toString('base64url'),pkce,kid:'contract-v1',keys:new Map([['contract-v1',key]])};
 }
 type Wire={method:'GET'|'POST';url:string;headers:Record<string,string>;body?:string};
 let active=0;
+export const deniedEgress={count:0};
+function denyEgress():never{
+  deniedEgress.count++;
+  throw new WireError('blocked');
+}
+// No caller can supply a destination, resolver, proxy or production credentials.
+export function transportPolicy(kind:string,environment:string,mode:string){
+  requireTesting();
+  if(kind!=='contract'||environment!=='testing'||mode!=='disabled'||process.env.ML_MODE!=='disabled'||
+    !localResources().simulation)return denyEgress();
+  return {hostname:'127.0.0.1',servername:'provider.contract.test',minVersion:'TLSv1.2',rejectUnauthorized:true,agent:false} as const;
+}
 export class WireError extends Error{}
 function counter(limit:number){
   let bytes=0;
@@ -65,12 +94,16 @@ function counter(limit:number){
 // No DNS, proxy or external destination in the F10 composition.
 export async function privateTLS(plan:Wire,ca:Buffer,port:number,signal:AbortSignal,max:number){
   requireTesting();
+  const target=transportPolicy('contract',process.env.APP_ENV??'',process.env.ML_MODE??'');
+  if(!URL.canParse(plan.url))denyEgress();
   const u=new URL(plan.url);
+  if(plan.url!==u.href||new Set(u.searchParams.keys()).size!==u.searchParams.size||
+     [...u.searchParams.keys()].some(k=>/token|secret|authorization/i.test(k)))denyEgress();
   const read=/^\/(users\/me|orders\/(search|\d+)|items\/MLM\d+|shipments\/\d+(\/orders)?|messages\/packs\/\d+\/sellers\/\d+|missed_feeds)$/;
   if(u.origin!=='https://api.mercadolibre.com'||u.username||u.password||u.hash||u.searchParams.has('access_token')||
     (plan.method==='GET'?!read.test(u.pathname):plan.method!=='POST'||u.pathname!=='/oauth/token'||u.search)||
     (u.pathname.startsWith('/messages/')&&u.searchParams.get('mark_as_read')!=='false')||
-    !Number.isInteger(port)||port<1024||port>65535||!Number.isInteger(max)||max<1||max>2097152)throw new WireError('blocked');
+    !Number.isInteger(port)||port<1024||port>65535||!Number.isInteger(max)||max<1||max>2097152)denyEgress();
   if(active>=8)throw new WireError('quota');
   active++;
   try{
@@ -78,8 +111,7 @@ export async function privateTLS(plan:Wire,ca:Buffer,port:number,signal:AbortSig
       const headers:Record<string,string>={accept:'application/json','accept-encoding':'gzip'};
       if(plan.method==='GET')headers.authorization=plan.headers.authorization;
       else headers['content-type']='application/x-www-form-urlencoded';
-      const req=request({hostname:'127.0.0.1',port,servername:'provider.contract.test',ca,rejectUnauthorized:true,
-        minVersion:'TLSv1.2',agent:false,signal,method:plan.method,path:u.pathname+u.search,headers},res=>{
+      const req=request({...target,port,ca,signal,method:plan.method,path:u.pathname+u.search,headers},res=>{
         clearTimeout(connect);
         const status=res.statusCode??0,encoding=res.headers['content-encoding']??'identity';
         if(status>=300&&status<400){res.destroy();return reject(new WireError('redirect'))}
@@ -99,10 +131,9 @@ export async function privateTLS(plan:Wire,ca:Buffer,port:number,signal:AbortSig
       req.setTimeout(1500,()=>req.destroy(new WireError('timeout')));
       if(plan.method==='POST'&&plan.body){
         const form=new URLSearchParams(plan.body);
-        if(form.has('redirect_uri'))form.set('redirect_uri','https://api.contract.test:8443/auth/mercadolibre/callback');
+        if(form.has('redirect_uri'))form.set('redirect_uri','https://api.lumaes.test:8443/auth/mercadolibre/callback');
         req.end(form.toString());
       }else req.end();
     });
   }finally{active--}
 }
-

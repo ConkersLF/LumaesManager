@@ -32,6 +32,11 @@ if(process.send){
   process.once('message',async({dir,grant,phase,ticket})=>{
     binding.application=grant.binding.application;
     const market=compose(dir,grant);
+    if(phase==="observe"){
+      assert(!market.gate.stopped);
+      process.once("message",()=>process.exit(market.gate.stopped?0:3));
+      process.send("ready");return;
+    }
     const sales=await Sales.contract(db,market,[],async step=>{
       if(step===phase){process.send('ready');await new Promise(()=>{})}
     });
@@ -60,7 +65,7 @@ function issue(name,domains){
   return {key:readFileSync(path(name+'.key')),cert:readFileSync(path(name+'.crt'))};
 }
 
-const cert=issue('provider.contract.test','DNS:provider.contract.test,DNS:manager.contract.test,DNS:api.contract.test,DNS:demo.contract.test,DNS:other.test');
+const cert=issue('provider.contract.test','DNS:provider.contract.test,DNS:provider.marketplace.test,DNS:manager.lumaes.test,DNS:api.lumaes.test,DNS:demo.lumaes.test,DNS:other.test');
 const proxy=issue('proxy.contract.test','DNS:proxy.contract.test');
 const nss=join(homedir(),'.pki/nssdb');mkdirSync(nss,{recursive:true});
 execFileSync('certutil',['-N','-d','sql:'+nss,'--empty-password']);
@@ -70,7 +75,7 @@ const epoch=randomUUID();writeFileSync(path('epoch'),epoch);
 const grant={binding,approved:true,mode:'monitoring',permissions,connectionId:'initial',generation:'initial',
   allow:[...permissions,'oauth','renew','dispatch','consume','sync','receive','reconcile'],epoch};
 let market=compose(dir,grant),gateway=new Gateway(db,redis,market);
-const origin='https://manager.contract.test:8443',api='https://api.contract.test:8443';
+const origin='https://manager.lumaes.test:8443',api='https://api.lumaes.test:8443';
 const login='qa-'+randomUUID(),password=randomUUID();
 const role=await db.role.upsert({where:{code:ownerRole},create:{code:ownerRole},update:{}});
 const user=await db.user.create({data:{businessId:ownerBusiness,login,active:true,passwordHash:await hashPassword(password),
@@ -84,16 +89,19 @@ let code,challenge,access,refresh,renewals=0,reads=0,syncs=0,failed=false;
 const sale=id=>({id,seller:{id:binding.seller},date_created:'2026-12-01T01:00:00Z',last_updated:'2026-12-01T01:00:00Z',
  status:'paid',currency_id:'MXN',total_amount:'99.98',order_items:[{item:{id:'MLM101'},quantity:2,unit_price:'49.99'}],
  payments:[{id:'2',status:'approved',transaction_amount:'99.98'}]});
+let callbackSite,providerSite;
 const server=createServer(cert,async(req,res)=>{
  const host=req.headers.host;
  const u=new URL(req.url,'https://'+host);
  const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
- if(host==='manager.contract.test:8443'&&u.pathname==='/test'){
+ if(host==='api.lumaes.test:8443'&&u.pathname==='/auth/mercadolibre/callback')callbackSite=req.headers['sec-fetch-site'];
+ if(host==='manager.lumaes.test:8443'&&u.pathname==='/test'){
    res.setHeader('content-type','text/html');
    return res.end('<form method="post" action="/begin"><button>Begin</button></form>');
  }
- if(host==='provider.contract.test:8443'&&u.pathname==='/authorize'){
-   if(req.headers.cookie||u.searchParams.get('redirect_uri')!==api+'/auth/mercadolibre/callback')return res.writeHead(400).end();
+ if(host==='provider.marketplace.test:8443'&&u.pathname==='/authorize'){
+   providerSite=req.headers['sec-fetch-site'];
+   if(u.searchParams.get('code_challenge_method')!=='S256'||req.headers.cookie||u.searchParams.get('redirect_uri')!==api+'/auth/mercadolibre/callback')return res.writeHead(400).end();
    code=randomUUID();challenge=u.searchParams.get('code_challenge');
    res.setHeader('content-type','text/html');
    return res.end('<a href="'+api+'/auth/mercadolibre/callback?state='+u.searchParams.get('state')+'&code='+code+'">approve</a>');
@@ -129,11 +137,19 @@ const incoming=createServer({...cert,ca,requestCert:true,rejectUnauthorized:true
 await new Promise(r=>incoming.listen(9443,'127.0.0.1',r));
 stage='browser';
 const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-proxy-server','--disable-background-networking',
- '--host-resolver-rules=MAP *.contract.test 127.0.0.1']});
+ '--host-resolver-rules=MAP *.lumaes.test 127.0.0.1,MAP *.marketplace.test 127.0.0.1']});
 const context=await browser.newContext();
 await context.addCookies([{name:'__Host-admin',value:session,url:origin+'/',secure:true,httpOnly:true,sameSite:'Strict'}]);
 const page=await context.newPage();
 page.setDefaultTimeout(8000);
+await page.goto(origin+'/test');
+stage='expiry';
+await page.click('button');await page.waitForSelector('a');
+const expired=await page.getAttribute('a','href');
+const flowKey='f10:browser:'+hash(new URL(expired).searchParams.get('state'));
+assert.equal(await redis.pexpire(flowKey,1),1);
+await pause(25);
+assert.equal(await status(await context.newPage(),expired),401);
 await page.goto(origin+'/test');
 stage='authorize';
 await page.click('button');await page.waitForSelector('a');
@@ -141,8 +157,8 @@ const target=await page.getAttribute('a','href');
 assert.equal((await context.cookies(api)).some(c=>c.name==='__Host-admin'),false);
 const stranger=await browser.newPage();
 const cross=await new Promise((resolve,reject)=>{
- const r=request({hostname:'127.0.0.1',port:8443,ca,servername:'manager.contract.test',method:'POST',path:'/begin',
- headers:{host:'manager.contract.test:8443',origin:'https://demo.contract.test:8443',cookie:'__Host-admin='+session}},
+ const r=request({hostname:'127.0.0.1',port:8443,ca,servername:'manager.lumaes.test',method:'POST',path:'/begin',
+ headers:{host:'manager.lumaes.test:8443',origin:'https://demo.lumaes.test:8443',cookie:'__Host-admin='+session}},
  res=>{res.resume();resolve(res.statusCode)});
  r.on('error',reject);r.end();
 });
@@ -153,9 +169,20 @@ async function status(p,url){
   return (await response).status();
 }
 assert.equal(await status(stranger,target),401);
-assert.equal(await status(stranger,'https://demo.contract.test:8443/continue'),403);
+assert.equal(await status(stranger,'https://demo.lumaes.test:8443/continue'),403);
 await page.click('a');await page.waitForURL(origin+'/continue');
 stage='finish';
+assert.equal(callbackSite,'cross-site');
+assert.equal(providerSite,'cross-site');
+assert.equal(new URL(page.url()).search,'');
+const flowCookie=(await context.cookies(api)).find(c=>c.name==='__Host-flow');
+assert(flowCookie&&flowCookie.domain==='api.lumaes.test'&&flowCookie.sameSite==='Lax'&&flowCookie.httpOnly&&flowCookie.secure);
+const adminCookie=(await context.cookies(origin)).find(c=>c.name==='__Host-admin');
+assert(adminCookie&&adminCookie.domain==='manager.lumaes.test'&&adminCookie.sameSite==='Strict'&&adminCookie.secure&&adminCookie.httpOnly);
+assert.equal(await status(await context.newPage(),origin+'/continue?next=demo'),400);
+const twins=await Promise.all([status(await context.newPage(),target),status(await context.newPage(),target)]);
+assert.deepEqual(twins,[401,401]);
+console.log('cross-site both directions, expiry, concurrent replay, clean return OK');
 const done=page.waitForResponse(r=>r.url()===origin+'/finish');
 await page.click('button');assert.equal((await done).status(),200);
 assert.equal(await status(await context.newPage(),target),401);
@@ -176,8 +203,8 @@ const notice=id=>({id:randomUUID(),topic:'orders_v2',application_id:binding.appl
  resource:'/orders/'+id,sent:new Date().toISOString()});
 function receive(n,tls=proxy){
  return new Promise((resolve,reject)=>{
- const r=request({hostname:'127.0.0.1',port:tls.cert?9443:8443,servername:'api.contract.test',ca,...tls,
-   headers:{host:'api.contract.test:8443','content-type':'application/json'},agent:false,
+ const r=request({hostname:'127.0.0.1',port:tls.cert?9443:8443,servername:'api.lumaes.test',ca,...tls,
+   headers:{host:'api.lumaes.test:8443','content-type':'application/json'},agent:false,
    method:'POST',path:'/webhooks/mercadolibre'},res=>{res.resume();resolve(res.statusCode)});
  r.on('error',reject);r.end(JSON.stringify(n));
  });
@@ -288,20 +315,32 @@ await ops.shutdown();
 stage='stop';
 await sales.receive(notice(44444));
 const [held]=await sales.reserve();
+const watchers=await Promise.all([1,2].map(async()=>{
+ const child=fork(__filename,[],{silent:true});
+ const ready=once(child,'message');
+ child.send({dir,grant,phase:'observe'});
+ await ready;return child;
+}));
 const stopped=await Sales.contract(db,market,[],async phase=>{if(phase==='read')writeFileSync(path('epoch'),'STOP')});
 assert.equal(await stopped.consume(held),false);
+await Promise.all(watchers.map(async child=>{
+ const ended=once(child,'exit');child.send('check');assert.equal((await ended)[0],0);
+}));
+console.log('two independent processes stopped');
 assert.equal(await receive(notice(777)),503);
 assert.equal((await compose(dir,grant).gate.stopped),true);
 assert.equal(await db.salesNotice.count({where:{scope,status:'LEASED'}}),1);
 grant.epoch=randomUUID();writeFileSync(path('epoch'),grant.epoch);
 market=compose(dir,grant);
+gateway=new Gateway(db,redis,market);
 stage='uncertain';
 failed=true;await due();await market.review();await market.review();
 assert.equal((await db.marketConnection.findUniqueOrThrow({where:{id:row.id}})).status,'UNCERTAIN');
 assert.equal(renewals,2);
+await page.goto(origin+'/continue');
 await db.adminSession.update({where:{digest:actor.digest},data:{revokedAt:new Date()}});
+assert.equal(await post('/finish'),401);
 assert.equal(await status(page,origin+'/admin/integration'),401);
 console.log('authenticated admin, stop during processing, restart blocked, uncertain renewal, revoked session OK');
 await browser.close();incoming.close();server.close();redis.disconnect();await db.$disconnect();
 }
-

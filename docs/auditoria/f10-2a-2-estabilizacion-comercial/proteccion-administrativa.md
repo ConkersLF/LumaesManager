@@ -1,0 +1,5 @@
+# Administración privada
+
+Se conserva F04 y su interfaz. La sesión del administrador se comprueba en servidor y se revoca por registro. La mera presencia de cookie sólo permite llegar a esa comprobación. Mantener protección de origen, CSRF, límites por cuenta y dirección, autorización por negocio y respuestas sin caché. Los ensayos de autenticación, BFF y OAuth cubren ámbitos ajenos, ausencia de sesión y revocación. La prueba HTTP de red interna no acredita HTTPS público.
+
+Para la primera vinculación limitar manager al canal privado del propietario, exigir TLS, cookie Secure HttpOnly Strict sin Domain, segundo factor en acceso privado y nueva autenticación para cambios sensibles. Registrar actor, negocio, operación, fecha y resultado saneado. Probar recuperación con códigos de un solo uso guardados fuera del servidor, revocación de todas las sesiones y renovación de factores. No abrir el login a Internet. No se instaló MFA ni se modificó la red del propietario. El acceso privado verificado es previo a OAuth. La exposición pública del panel es innecesaria.

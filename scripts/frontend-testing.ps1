@@ -1,15 +1,21 @@
 param([ValidateSet('init','build','compile','database','migrations','services','types','lint','suite','recent','closeedge','basefixture','loginwindow','start','seed','test','check','stop','cut','resume','outage','browser','edge','monitor','scenarios','status')]$Action='status',
- [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression)
+ [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $project=if($Regression){'lumareg102'}else{'lumaui102'}
 $block=if($Regression){116}else{115}
+if($Audit){
+ if(!$Regression -or $Action -in 'edge','browser','closeedge'){throw 'Solo auditoria privada'}
+ $project='lumaaudit119'
+ $block=119
+}
 $root=(Get-Location).Path
 $base=Join-Path $root ".local/$project"
 $state=Join-Path $base 'state'
 $file=Join-Path $base 'private.env'
 $image="${project}:test"
 $opts=@('--env-file',$file,'-p',$project,'-f','compose.yaml','-f','infrastructure/docker/compose.simulator.yaml','-f','infrastructure/docker/compose.testing.yaml','-f','infrastructure/docker/compose.oauth.yaml','-f','infrastructure/docker/compose.vault.yaml','-f','infrastructure/docker/compose.inbox.yaml','-f',"$base/override.yaml",'--profile','simulation')
+if($Audit){$opts+=@('-f','infrastructure/docker/compose.audit.yaml')}
 function Invoke-FrontendCompose {docker compose @opts @args;if($LASTEXITCODE){throw "Compose $($args[0])"}}
 function Assert-Command {if($LASTEXITCODE){throw 'Docker'}}
 if($Action -eq 'init'){
@@ -42,8 +48,34 @@ if($Action -eq 'init'){
 foreach($line in Get-Content $file){if(Test-Path ("env:"+$line.Split('=')[0])){throw 'Conflicting environment'}}
 $cfg=Invoke-FrontendCompose --profile tools config --format json|ConvertFrom-Json
 if(!$cfg.networks.private.internal -or $cfg.networks.private.name -ne "${project}_private" -or $cfg.name -ne $project){throw 'network'}
-foreach($s in $cfg.services.psobject.Properties.Value){
- if($s.ports -or ($s.networks.psobject.Properties.Name -join '') -ne 'private'){throw 'ports'}
+if($Audit){
+ foreach($network in $cfg.networks.psobject.Properties){
+  if(!$network.Value.internal -or $network.Value.name -ne "${project}_$($network.Name)"){throw 'audit network'}
+ }
+ $ids=@(docker ps -aq --filter "label=com.docker.compose.project=$project")
+ Assert-Command
+ if($ids.Count){
+  foreach($id in $ids){
+   $wd=docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' $id
+   if($wd.Replace('/','\') -ne $root){throw 'audit owner'}
+  }
+ }
+ foreach($resource in 'testpg','testredis'){
+  if(docker volume ls -q --filter "name=^${project}_${resource}$"){
+   if((docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "${project}_$resource") -ne $project){throw 'audit volume'}
+  }
+ }
+}
+foreach($entry in $cfg.services.psobject.Properties){
+ $s=$entry.Value
+ $expected=if(!$Audit){'private'}else{switch($entry.Name){
+  'api' {'backend,private,simulator'}
+  'worker' {'backend,simulator'}
+  {$_ -in 'postgres','redis','inbox','renew','migrate'} {'backend'}
+  'wiremock' {'simulator'}
+  default {'private'}
+ }}
+ if($s.ports -or (($s.networks.psobject.Properties.Name|Sort-Object) -join ',') -ne $expected){throw "ports or networks $($entry.Name)"}
  foreach($v in $s.volumes){
  if($v.type -eq 'bind'){if(!$v.read_only -or !$v.source.StartsWith($root)){throw 'mount'}}
  elseif($v.source -notin 'testpg','testredis' -or $cfg.volumes.($v.source).name -ne "${project}_$($v.source)"){throw 'volume'}
@@ -105,7 +137,7 @@ switch($Action){
  if($Action -eq 'monitor' -and !$Regression){throw 'Regression only'}
  "services:`n  api:`n    image: ${project}-browser:test"|Set-Content "$base/browser.yaml"
  $opts+=@('-f',"$base/browser.yaml")
- if($Action -eq 'monitor'){Invoke-FrontendCompose run --rm --no-deps -T api node scripts/monitor.cjs}
+ if($Action -eq 'monitor'){Invoke-FrontendCompose run --rm --no-deps -T -v "${root}/scripts/monitor.cjs:/workspace/scripts/monitor.cjs:ro" api node scripts/monitor.cjs}
  else{
  $challenge=if($Regression){@('-v',"${state}:/challenge")}else{@()}
  Invoke-FrontendCompose run --rm --no-deps -T @challenge -v "${base}/admin.private.json:/account:ro" -v "${root}/scripts/frontend-check.cjs:/workspace/scripts/frontend-check.cjs:ro" api node scripts/frontend-check.cjs $Data}

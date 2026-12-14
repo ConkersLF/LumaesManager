@@ -7,7 +7,7 @@ import {authenticated} from '../../../tests/integration/admin-fixture';
 import {ownerBusiness} from '@lumaes/database/dist/admin';
 import {Controlled,type Binding,type Reply} from '../src/market/client';
 import {Market,type Policy} from '../src/market/connection';
-import {Sales} from '../src/market/sales';
+import {Sales,missedGap} from '../src/market/sales';
 
 requireTesting();
 const db=openDatabase(databaseUrl()),redis=new Redis(readConfig().redis);
@@ -304,3 +304,21 @@ it('dos procesos compiten por el mismo cursor',async()=>{
   expect(await db.salesNotice.count({where:{scope}})).toBe(1);
 });
 
+
+const windowMs=48*3600000;
+it.each([windowMs-1,windowMs,windowMs+1])('cobertura al iniciar una respuesta demorada %i',async duration=>{
+  const {sales,push,market}=await setup();
+  const end=Date.now();
+  push({messages:[],paging:{offset:0,total:0,limit:10}});
+  await new Promise(resolve=>setTimeout(resolve,30));
+  const result=await sales.page('missed',new Date(end-duration),new Date(end),undefined,'orders_v2',end);
+  expect(result.gap).toBe(duration>windowMs);
+  const recovered=await Sales.contract(db,market);
+  push({messages:[],paging:{offset:0,total:0,limit:10}});
+  expect((await recovered.page('missed',new Date(end-1),new Date(end+1),undefined,'orders_v2',end+1)).gap).toBe(duration>windowMs);
+});
+it('distingue discontinuidad, solapamiento y límite móvil',()=>{
+  expect(missedGap(10,20,20,9)).toBe(true);
+  expect(missedGap(10,20,20,11)).toBe(false);
+  expect(missedGap(10,20,11+windowMs,10)).toBe(true);
+});

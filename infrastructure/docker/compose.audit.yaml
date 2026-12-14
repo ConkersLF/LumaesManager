@@ -1,0 +1,37 @@
+# Only via frontend-testing.ps1 -Regression -Audit. No published ports.
+services:
+  postgres:
+    networks: !override
+      backend:
+        aliases: [postgres-testing]
+  redis:
+    networks: !override
+      backend:
+        aliases: [redis-testing]
+  worker:
+    networks: !override [backend, simulator]
+  api:
+    networks: !override [private, backend, simulator]
+  migrate:
+    networks: !override [backend]
+  inbox:
+    networks: !override [backend]
+  renew:
+    networks: !override [backend]
+  wiremock:
+    networks: !override [simulator]
+networks:
+  private:
+    ipam:
+      config: !override
+        - subnet: 10.247.119.0/26
+  backend:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.247.119.64/26
+  simulator:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.247.119.128/26

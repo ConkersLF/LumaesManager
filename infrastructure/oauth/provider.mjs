@@ -39,7 +39,7 @@ function renew(p,res){
   if(mode==='late')return setTimeout(send,2300);
   send();
 }
-createServer(async(req,res)=>{
+const server=createServer(async(req,res)=>{
   res.setHeader('cache-control','no-store');
   res.setHeader('referrer-policy','no-referrer');
   const fail=(status=400)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify({error:status===401?'invalid_client':'invalid_grant'}))};
@@ -90,3 +90,8 @@ createServer(async(req,res)=>{
       refresh_token:s==='partial'?undefined:'fixture-r-'+random(),user_id:101,scope:'read',expires_in:3600}));
   }catch{if(!res.headersSent)fail();else res.destroy()}
 }).listen(8080,'0.0.0.0');
+
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
+  server.close(()=>process.exit(0));
+  server.closeIdleConnections();
+});

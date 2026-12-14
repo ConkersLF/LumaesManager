@@ -1,0 +1,7 @@
+# Migración 12
+
+packages/database/prisma/migrations/202612130002_decisions/migration.sql crea DecisionTemplate, DecisionEvidence y DecisionRecord, permisos de inserción y lectura, índices parciales y la función invalidate_decision. Los disparadores se conectan a SalesOrder, SalesLine, MarketConnection, CatalogRule y los dos nuevos orígenes de evidencia y plantilla. El cambio es aditivo. No reescribe las once migraciones ni altera market_disabled.
+
+Se creó la base lumaes_test en la composición de prueba. Con una imagen de F11.1 se desplegaron las once migraciones y un seed sintético. Se compararon huellas de filas ordenadas y cantidades por tabla antes y después de aplicar la migración adicional. Coincidieron las 33 tablas anteriores examinadas, excluido el registro de migraciones. Business, IntegrationAccount, Listing, OrderLine, Product y SaleOrder tenían datos. Las demás tablas previas estaban vacías en esta línea base. Esto acredita conservación de la muestra, no una restauración de producción.
+
+Se desplegaron desde cero las doce migraciones sobre lumaes_fresh, otra base vacía del mismo PostgreSQL. PostgreSQL confirmó 12 terminadas y una restricción market_disabled validada en cada base. Ante problemas deshabilitar la entrada del motor y conservar tablas, evidencia e historial. Revisar los disparadores antes de volver a una versión anterior. Preparar una migración correctiva posterior si hiciera falta, sin borrar datos ni modificar el registro de Prisma.

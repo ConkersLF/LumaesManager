@@ -1,0 +1,8 @@
+# Reglas de elegibilidad privada
+
+1. Verificar titularidad y generación. Buscar exclusivamente una evaluación persistida de F11.1 y bloquear las órdenes en orden de id. Una cancelación confirmada predomina. Una cancelación pendiente o contradictoria requiere revisión.
+2. Contrastar revisión, estado y paquete con la evaluación. Para pago admitido exigir estado paid, calidad válida, MXN, importe total positivo, monto pagado igual al total y suma de pagos aprobados únicos exactamente igual. Validar moneda, orden, fecha de aprobación e importe individual. Un pago parcial aprobado no liquida la compra. El cálculo usa centavos enteros BigInt. No redondear discrepancias ni interpretar reembolsos como pago completo.
+3. Exigir líneas activas y cantidades positivas sin imputación. Comparar identidad de línea, orden, publicación, variante, SKU, cantidad y versión con la evaluación guardada. Reclasificar únicamente con el motor F11.1. No usar unknown o ambiguous como standard.
+4. Excluir estándar. En engraving exigir additional verdadero y diseño reconocido. Si additional es falso, las instrucciones requieren interpretación o se exige una plantilla particular no soportada, remitir a revisión. Nunca inferir que el comprador ya envió todo.
+5. Verificar paquete, conversación, cobertura, restricciones y solicitudes previas. En el ensayo se admiten compras de hasta 24 horas según evidencia verificada y observaciones de contacto de menos de cinco minutos. Son límites internos, no reglas del proveedor. Las compras históricas no se seleccionan automáticamente.
+6. Sólo si se supera el conjunto de controles se puede generar un borrador local. Toda salida conserva automationAllowed falso.

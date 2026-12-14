@@ -1,0 +1,7 @@
+# Concurrencia
+
+La operación usa la transacción existente de F11.1 y su bloqueo asesor por ámbito. Antes de decidir se vuelve a validar la generación bajo bloqueo de lectura de conexión. Las órdenes se bloquean en orden estable mediante FOR SHARE, igual que en el catálogo. El cálculo compara las reglas actuales con las versiones anteriores. La huella combina evaluación, evidencia, plantilla, estado y líneas. El índice único de revisión protege la secuencia y los índices parciales protegen grupo y conversación.
+
+Una inserción de regla, plantilla o evidencia y los cambios de venta, línea o conexión contemplados por los disparadores invalidan resultados previos. La lectura vigente tiene como máximo cinco minutos de vida y se acorta si vence la conexión, la evidencia o la ventana interna de compra. Una observación de versión superior con hora anterior a otra conocida se bloquea. Una carrera de permisos o restricciones debe resolverse siempre mediante revalidación previa a cualquier futuro envío.
+
+El ensayo P usa dos llamadas simultáneas a decide para cada una de cien compras distintas. Comprueba los ids devueltos, las filas y los grupos únicos. O compite con una edición de reglas. Otros ensayos cambian pago, cancelación y evidencia. No se utilizaron pausas arbitrarias para controlar estas carreras. La prueba no simula una red distribuida ni cubre toda intercalación posible entre proveedores o escritores externos. Antes de admitir nuevas fuentes concurrentes de evidencia, deberán compartir el bloqueo y comprobar el ámbito y orden de observación.

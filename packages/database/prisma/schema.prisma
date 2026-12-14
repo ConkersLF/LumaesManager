@@ -434,3 +434,156 @@ model SalesShipment {
  reconcile Boolean
  @@unique([scope,external])
 }
+
+model CatalogProduct {
+ id String @id @db.Uuid
+ scope String
+ businessId String @db.Uuid
+ provider String
+ application String
+ seller String
+ site String
+ environment String
+ kind String
+ connectionId String @db.Uuid
+ generation String @db.Uuid
+ item String
+ variation String
+ sku String?
+ name String
+ version Int
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ updated DateTime @db.Timestamptz(3)
+ @@unique([scope,item,variation])
+ @@unique([scope,id])
+}
+
+model CatalogRule {
+ id String @id @db.Uuid
+ scope String
+ product String @db.Uuid
+ slot Int
+ version Int
+ kind String
+ active Boolean
+ fallback Boolean
+ unknownVariants Boolean
+ design String?
+ instructions String?
+ additional Boolean
+ template String?
+ actor String @db.Uuid
+ reason String
+ created DateTime @db.Timestamptz(3)
+ effective DateTime @db.Timestamptz(3)
+ request String @db.Uuid
+ @@unique([scope,product,slot,version])
+ @@unique([scope,request])
+}
+
+model CatalogEvaluation {
+ id String @id @db.Uuid
+ scope String
+ actor String @db.Uuid
+ request String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ orders String[]
+ result Json
+ @@unique([scope,request])
+}
+
+model DecisionTemplate {
+ id String @id @db.Uuid
+ scope String
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ name String
+ purpose String
+ version Int
+ active Boolean
+ body String
+ variables String[]
+ ceiling Int
+ @@unique([scope,version])
+}
+
+model DecisionEvidence {
+ id String @id @db.Uuid
+ scope String
+ subject String
+ version Int
+ observed DateTime @db.Timestamptz(3)
+ pack String?
+ conversation String?
+ orders String[]
+ proof Json
+ @@unique([scope,subject,version])
+}
+
+model DecisionRecord {
+ id String @id @db.Uuid
+ scope String
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ expires DateTime @db.Timestamptz(3)
+ invalidated DateTime? @db.Timestamptz(3)
+ connectionId String @db.Uuid
+ ownerKey String
+ subject String
+ conversation String?
+ orders String[]
+ items String[]
+ evaluation String @db.Uuid
+ evidence String? @db.Uuid
+ template String? @db.Uuid
+ version Int
+ state String
+ reason String
+ snapshot Json
+ draft String?
+ fingerprint String
+ automationAllowed Boolean
+ @@unique([ownerKey,subject,version])
+}
+
+model SendIntent {
+ id String @id @db.Uuid
+ scope String
+ ownerKey String
+ subject String
+ conversation String
+ orders String[]
+ decision String @db.Uuid
+ request String @db.Uuid
+ connectionId String @db.Uuid
+ generation String @db.Uuid
+ actor String @db.Uuid
+ policy Json
+ routeHash String
+ contentHash String
+ draftVersion Int
+ templateVersion Int
+ state String
+ created DateTime @db.Timestamptz(3)
+ updated DateTime @db.Timestamptz(3)
+ lease DateTime? @db.Timestamptz(3)
+ ticket String? @db.Uuid
+ attempts Int
+ duplicates Int
+ receipt String?
+ error String?
+}
+
+model SendKey {
+ key String @id
+ intent String @db.Uuid
+}
+
+model SendAudit {
+ id String @id @db.Uuid
+ intent String @db.Uuid
+ state String
+ reason String?
+ at DateTime @db.Timestamptz(3)
+}

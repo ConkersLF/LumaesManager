@@ -35,6 +35,24 @@ async function main(){
  assert.equal((await run('/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:fs.readFileSync('/account','utf8')})).status,200);
  const cookie=await page.context().cookies();
  assert(cookie.some(x=>x.name==='lumaes_session'&&x.httpOnly&&x.sameSite==='Strict'));
+ {
+ const detail='/pedidos/contrato/9007199254740993123',monitor='/integracion/mercadolibre?vista=monitoreo';
+ const http=require('node:http');
+const req=(path,host='web:3000',auth=true)=>new Promise((ok,fail)=>{
+ const q=http.get({hostname:'web',port:3000,path,headers:{host,...(auth?{cookie:'lumaes_session='+cookie.find(x=>x.name==='lumaes_session').value}:{})}},r=>{
+ let s='';r.on('data',b=>s+=b);r.on('end',()=>ok([r.statusCode,s]))});q.on('error',fail)
+});
+for(const url of ['/','/pedidos',detail,monitor,'/api/admin/sales']){
+ for(const [host,auth] of [['localhost:3000',true],['web:3000',false]]){
+ const [code,html]=await req(url,host,auth);
+ const exposed=/BAMBU-7|Resumen de contrato|Ver detalle de orden|Fuente: contract|Órdenes registradas|__Host-ui102=|lumaes_session=|access_token|refresh_token/.test(html);
+ console.log('SSR',url,host,auth,code,exposed,/NEXT_REDIRECT|login/.test(html),/Ámbito no autorizado|no disponible/.test(html));
+ assert(!exposed);
+ assert.equal(code,url==='/api/admin/sales'?(auth?403:401):!auth?307:url===detail?403:200);
+ }
+}
+
+ }
  for(const p of ['/','/pedidos','/pedidos/demo-order-ship-overdue','/productos','/laboratorio','/integracion/mercadolibre']){
    stage=p;assert.equal((await run(p)).status,200);
  }

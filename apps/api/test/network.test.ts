@@ -1,14 +1,14 @@
 import {afterAll,expect,it} from 'vitest';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
+import {symlinkSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createServer} from 'node:https';
 import {createServer as tcp,type AddressInfo} from 'node:net';
 import {gzipSync} from 'node:zlib';
 import {requireTesting} from '@lumaes/config';
-import {Interlock,secrets,privateTLS} from '../src/market/network';
+import {provision,transportPolicy,deniedEgress,Interlock,secrets,privateTLS} from '../src/market/network';
 import {Controlled,request,type Binding} from '../src/market/client';
 requireTesting();
 const dir=mkdtempSync(join(tmpdir(),'contract-'));
@@ -96,3 +96,28 @@ it('material por propósito y permisos',()=>{
   expect(()=>secrets(dir)).toThrow();
 });
 
+
+it('rechaza activaciones y registra rechazos antes del socket',()=>{
+  const before=deniedEgress.count;
+  for(const args of [['commercial','testing','disabled'],['contract','production','disabled'],['contract','testing','live']]){
+    expect(()=>transportPolicy(args[0],args[1],args[2])).toThrow();
+  }
+  expect(deniedEgress.count-before).toBe(3);
+  expect(transportPolicy('contract','testing','disabled').hostname).toBe('127.0.0.1');
+});
+it('montaje restringido por rol, tipo, permisos y contenido',()=>{
+  const folder=mkdtempSync(join(tmpdir(),'roles-'));
+  const put=(key:string,data:Buffer,mode=0o600)=>writeFileSync(join(folder,key),data,{mode});
+  expect(()=>provision(folder,'api','database')).toThrow();
+  put('database',randomBytes(32));
+  expect(provision(folder,'worker','database')).toHaveLength(32);
+  expect(()=>provision(folder,'market','database')).toThrow();
+  put('redis',Buffer.alloc(32));
+  put('admin',randomBytes(32),0o644);
+  put('tls-key',randomBytes(32));
+  symlinkSync(join(folder,'database'),join(folder,'client'));
+  expect(()=>provision(folder,'api','redis')).toThrow();
+  expect(()=>provision(folder,'api','admin')).toThrow();
+  expect(()=>provision(folder,'proxy','tls-key')).toThrow();
+  expect(()=>provision(folder,'renew','client')).toThrow();
+});
