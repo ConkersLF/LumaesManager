@@ -1,0 +1,5 @@
+# F11.4 · revision seguridad
+
+Se revisaron rutas, extensiones y contenido de los 137 candidatos de texto, incluidos scripts de simulación y auditorías anteriores. Búsqueda local de asignaciones de credenciales, JWT, prefijos de tokens comerciales, material PEM privado, URL autenticadas, correos y cadenas largas. Las coincidencias correspondieron a rutas, identificadores de migración, huellas, valores aleatorios del proveedor y cabeceras construidas en ejecución. No se identificaron secretos efectivos, datos personales de compradores, mensajes reales, perfiles de autorización, archivos privados de entorno, certificados privados, bases, respaldos o logs entre los cambios. No fue necesario alterar exclusiones.
+
+Las pruebas utilizaron claves y cuentas generadas para el clon, HTTPS local y redes internas sin puertos publicados. El proveedor valida identificadores sintéticos. Las lecturas de mensajes comprobadas usaron mark_as_read=false. Los informes omiten cuerpos y datos de sesión. El análisis por patrones y revisión de contexto tiene límites ante formatos desconocidos. No certifica el historial completo ni la infraestructura de producción.

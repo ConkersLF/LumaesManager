@@ -13,7 +13,7 @@ type Saved={orders:{external:string;revision:string;pack:string|null;status:stri
 const flags={commercial:false,automationAllowed:false,source:'contract'};
 const hash=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 type RecordRow=Awaited<ReturnType<Database['decisionRecord']['findFirstOrThrow']>>;
-function view(r:RecordRow,now:Date){
+export function view(r:RecordRow,now:Date){
   const stale=!!r.invalidated||r.expires<=now||r.state==='STALE';
   return {...flags,id:r.id,version:r.version,state:stale?'STALE':r.state,original:r.state,
     reason:r.reason,created:r.created,expires:r.expires,invalidated:r.invalidated,
@@ -65,7 +65,7 @@ export async function decisions(tx:Tx,context:Context,scope:string,actor:string,
   const conversation=evidence?.conversation??null;
   const products=await tx.catalogProduct.findMany({where:{scope}});
   const rules=await tx.catalogRule.findMany({where:{scope}});
-  const template=await tx.decisionTemplate.findFirst({where:{scope},orderBy:{version:'desc'}});
+  const template=await tx.decisionTemplate.findFirst({where:{scope,OR:[{active:true},{action:'deactivate'},{action:null}]},orderBy:{version:'desc'}});
   const pieces:Piece[]=[];
   const expected:{line:string;quantity:string;revision:string}[]=[];
   const facts=rows.map(o=>({external:o.external,revision:o.revision,status:o.status,pack:o.pack,

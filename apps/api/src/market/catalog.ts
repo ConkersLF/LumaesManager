@@ -1,3 +1,4 @@
+import {administration,paging} from './admin-tools';
 import {sendReport} from './send-report';
 import {decisions} from './decision';
 import {randomUUID} from 'node:crypto';
@@ -29,6 +30,7 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
   ensure(body&&typeof body==='object'&&!Array.isArray(body));
   const input=body as Record<string,unknown>;
   const {op,request}=input;
+  ensure(typeof op==='string');
   function keys(...allowed:string[]){ensure(Object.keys(input).every(k=>k==='op'||allowed.includes(k)))}
   const scope=scopeOf(context);
   const {connectionId,...binding}=context;
@@ -51,11 +53,16 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
       ensure(report,404);
       return report;
     }
+    if(op==='orderPersonalization'||op==='sendPage'||(op==='decisionReview'&&Object.keys(input).length>1))
+      return administration(tx,scope,actor,input,now,keys,code=>{throw new CatalogError(code)},[],[]);
     if(['decide','decisionPreview','decisionHistory','decisionCurrent','decisionReview'].includes(String(op))){
       return decisions(tx,context,scope,actor,input,code=>{throw new CatalogError(code)});
     }
     const products=await tx.catalogProduct.findMany({where:{scope},orderBy:[{item:'asc'},{variation:'asc'}]});
     const rules=await tx.catalogRule.findMany({where:{scope},orderBy:[{version:'desc'},{id:'asc'}]});
+    const fail=(code:number):never=>{throw new CatalogError(code)};
+    if(op.startsWith('template'))
+      return administration(tx,scope,actor,input,now,keys,fail,products,rules);
     const live=current(rules,now);
     if(op==='install'){
       keys();
@@ -80,8 +87,8 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
       }
       return {...flags,installed:true};
     }
-    if(op==='list'){
-      keys();
+    if(op==='list'||op==='catalogPage'){
+      if(op==='list')keys();else keys('page','size','search','classification','configuration','sort','direction');
       const entries=products.map(p=>{
         const {item,variation,sku,name,id,version,created,updated}=p;
         const resolved=classifyCatalog(scope,{item,variation:variation||null,sku,quantity:'1'},products,rules,now);
@@ -90,12 +97,23 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
           live.some(r=>r.product===id)?'inactive':resolved.rule?'inherited':'unconfigured';
         return {item,variation,sku,name,id,version,created,updated,state,resolved};
       });
-      return {...flags,products:entries,history:rules.map(({id,product,version,slot,active,kind,design,additional,
+      const {page,size,skip}=paging(input,fail);
+      const {search='',classification,configuration,sort='item',direction='asc'}=input;
+      ensure(typeof search==='string'&&search.length<=80&&
+        (classification===undefined||typeof classification==='string'&&['engraving','standard','unknown','ambiguous'].includes(classification))&&
+        (configuration===undefined||typeof configuration==='string'&&['active','inherited','inactive','conflict','unconfigured'].includes(configuration))&&
+        (sort==='item'||sort==='sku'||sort==='name')&&(direction==='asc'||direction==='desc'));
+      const filtered=entries.filter(p=>(!classification||p.resolved.classification===classification)&&
+        (!configuration||p.state===configuration)&&[p.item,p.sku,p.name].some(v=>v?.toLowerCase().includes(search.toLowerCase())));
+      if(op==='catalogPage')filtered.sort((a,b)=>(direction==='asc'?1:-1)*((a[sort]??'').localeCompare(b[sort]??'')||a.id.localeCompare(b.id)));
+      const visible=op==='list'?entries:filtered.slice(skip,skip+size);
+      const history=rules.filter(r=>visible.some(p=>p.id===r.product||p.resolved.rule===r.id));
+      return {...flags,...(op==='list'?{}:{page,size,total:filtered.length}),products:visible,history:history.map(({id,product,version,slot,active,kind,design,additional,
         instructions,template,fallback,unknownVariants,created,effective,reason,actor})=>({id,product,version,slot,active,
         kind,design,additional,instructions,template,fallback,unknownVariants,created,effective,reason,actor,
         current:live.some(r=>r.id===id)})),
-        conflicts:entries.filter(p=>p.resolved.classification==='ambiguous').map(p=>p.id),
-        pending:entries.filter(p=>p.variation&&p.resolved.classification==='unknown').map(p=>p.id)};
+        conflicts:visible.filter(p=>p.resolved.classification==='ambiguous').map(p=>p.id),
+        pending:visible.filter(p=>p.variation&&p.resolved.classification==='unknown').map(p=>p.id)};
     }
     if(op==='revise'){
       keys('product','slot','expected','kind','active','unknownVariants','design','additional','instructions','template','reason','request');

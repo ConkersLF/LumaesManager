@@ -344,11 +344,90 @@ it('contratos protegidos y trazabilidad',async()=>{
   expect(controlled.seen.filter(x=>x.url.includes('/messages/')).every(x=>x.method==='GET'&&
     new URL(x.url).searchParams.get('mark_as_read')==='false')).toBe(true);
 });
+it('F115 catálogo completo, búsqueda, estados e historial',async()=>{
+  expect(await run({op:'catalogPage',size:1,page:2})).toMatchObject({total:19,page:2});
+  expect(await run({op:'catalogPage',search:'BAMBU-1'})).toMatchObject({total:2});
+  expect(await run({op:'catalogPage',search:'MLM106',classification:'ambiguous',configuration:'conflict'})).toMatchObject({total:1});
+  expect(await run({op:'catalogPage',configuration:'inactive'})).toMatchObject({total:1});
+  expect(await run({op:'catalogPage',search:'MLM108'})).toMatchObject({history:expect.arrayContaining([expect.objectContaining({version:2})])});
+});
+it('F115 monitoreo global más allá de la página 50',async()=>{
+  const query={op:'sendPage',state:'CONFIRMED',page:2,size:50};
+  expect(await run(query)).toMatchObject({total:110,rows:expect.any(Array),consumer:'unknown',interlock:'unknown'});
+  expect((await run(query) as {rows:unknown[]}).rows).toHaveLength(50);
+  expect(await run({...query,sale:'1001',page:1})).toMatchObject({total:1});
+  expect(await run({...query,id:randomUUID()})).toMatchObject({total:0,rows:[],oldestMs:null});
+  expect(await run({op:'sendPage',state:'UNCERTAIN'})).toMatchObject({total:10});
+});
+it.each([{size:51},{page:0},{state:'SENT'},{from:'bad'},{seller:'1'},{id:'bad'},{generation:randomUUID()}])('F115 filtros inválidos %j',async bad=>{
+  await expect(run({op:'sendPage',...bad})).rejects.toMatchObject({status:400});
+});
+it('F115 venta, paquete, múltiples evaluaciones y lectura pura',async()=>{
+  const read=(sale:string)=>run({op:'orderPersonalization',sale});
+  await expect(read('99999999')).rejects.toMatchObject({status:404});
+  expect(await read('8')).toMatchObject({pack:'889',requests:expect.arrayContaining([expect.objectContaining({
+    sends:expect.arrayContaining([expect.objectContaining({row:expect.objectContaining({state:'CONFIRMED'})})])})])});
+  expect(await read('202')).toMatchObject({requests:[{sends:[{row:{state:'UNCERTAIN'}}]}]});
+  await run({op:'evaluate',orders:['1001'],request:randomUUID()});
+  const n=await db.catalogEvaluation.count({where:{scope}});
+  expect(await read('1001')).toMatchObject({total:2});
+  expect(await db.catalogEvaluation.count({where:{scope}})).toBe(n);
+});
+const draftInput={op:'templateCreate',name:'Nombres',expected:1,reason:'Prueba',body:'Indica {productos}.',ceiling:320};
+it.each(['','<script>{productos}</script>','{secret}','texto','{{productos}}','a {productos} {productos}','x'.repeat(350)+'{productos}'])('F115 plantilla inválida %#',async body=>{
+  await expect(run({...draftInput,body})).rejects.toMatchObject({status:400});
+});
+it('F115 edición concurrente contra consumo, historial, activación y conservación',async()=>{
+  const id=await prepared('720'),t=await ticket(id);
+  const keys=await db.sendKey.count(),calls=fake.calls.length;
+  const prior=await db.sendIntent.count({where:{scope,state:{in:['UNCERTAIN','CONFIRMED']}}});
+  const runner=compose(async step=>{
+    if(step!=='beforeArm')return;
+    const pair=await Promise.allSettled([run(draftInput),run(draftInput)]);
+    expect(pair.filter(x=>x.status==='fulfilled')).toHaveLength(1);
+    expect(pair.find(x=>x.status==='rejected')).toMatchObject({reason:{status:409}});
+  });
+  await runner.consume(t);
+  expect((await state(id)).attempts).toBe(0);
+  expect(await run({op:'decisionCurrent',request:(await state(id)).request})).toMatchObject({records:[{draft:null,state:'STALE'}]});
+  const list=await run({op:'templateList'}) as {rows:{id:string}[]};
+  const first=list.rows[0].id;
+  const product=await db.catalogProduct.findFirstOrThrow({where:{scope,item:'MLM101',variation:'1'}});
+  const lines=[{product:product.id,quantity:'20'}];
+  expect(await run({op:'templatePreview',id:first,lines})).toMatchObject({errors:[],text:expect.stringContaining('20')});
+  const revised=await run({...draftInput,op:'templateRevise',id:first,expected:2,ceiling:22}) as {id:string};
+  expect(await run({op:'templatePreview',id:revised.id,lines})).toMatchObject({text:null,errors:['invalid_or_too_long']});
+  await expect(run({...draftInput,op:'templateRevise',id:first,expected:3})).rejects.toMatchObject({status:409});
+  const enabled=await run({op:'templateActivate',id:revised.id,expected:3,reason:'Activar'}) as {id:string};
+  const off=await run({op:'templateDeactivate',id:enabled.id,expected:4,reason:'Pausa'}) as {id:string};
+  expect(await run({op:'templateDetail',id:off.id})).toMatchObject({current:null,head:5,row:{active:false}});
+  const original=list.rows[1].id;
+  await run({op:'templateActivate',id:original,expected:5,reason:'Restaurar'});
+  expect(await db.sendKey.count()).toBe(keys);
+  expect(await db.sendIntent.count({where:{scope,state:{in:['UNCERTAIN','CONFIRMED']}}})).toBe(prior);
+  expect(fake.calls.length).toBe(calls);
+});
+
+it('F115 decisión y evaluación concurrentes con edición',async()=>{
+  const request=randomUUID();
+  await run({op:'evaluate',orders:['1001'],request});
+  const [decision,revision]=await Promise.all([run({op:'decide',request}),
+    run({...draftInput,expected:6,name:'Revisión'})]);
+  expect(decision).toMatchObject({automationAllowed:false});
+  expect(revision).toMatchObject({head:7});
+  expect(await run({op:'decisionReview',size:1,reason:'previous_contact'})).toMatchObject({size:1,page:1});
+});
+it.each([{name:''},{ceiling:351},{ceiling:0},{body:'Hola {productos} {productos}'},{actor:randomUUID()}])('F115 configuración inválida %#',async change=>{
+  await expect(run({...draftInput,expected:7,...change})).rejects.toMatchObject({status:400});
+});
+
 it('Q cambio de generación y revocación',async()=>{
   const id=await prepared('50'),t=await ticket(id),old=flow;
   const oldScope=scope;
   await connect();
   expect(scope).not.toBe(oldScope);
+  await expect(run({op:'orderPersonalization',sale:'1001'})).rejects.toMatchObject({status:404});
+  expect(await run({op:'sendPage'})).toMatchObject({total:0,rows:[]});
   await expect(old.consume(t)).rejects.toThrow();
   expect(await flow.consume(t)).toBe(false);
   await expect(run({op:'sendHistory',id})).rejects.toMatchObject({status:404});

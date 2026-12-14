@@ -483,6 +483,7 @@ model CatalogRule {
 }
 
 model CatalogEvaluation {
+ @@index([orders],type: Gin,map: "evaluation_orders")
  id String @id @db.Uuid
  scope String
  actor String @db.Uuid
@@ -494,6 +495,10 @@ model CatalogEvaluation {
 }
 
 model DecisionTemplate {
+ series String? @db.Uuid
+ reason String?
+ action String?
+ @@index([scope,series,version(sort: Desc)],map: "template_series")
  id String @id @db.Uuid
  scope String
  actor String @db.Uuid
@@ -548,6 +553,7 @@ model DecisionRecord {
 }
 
 model SendIntent {
+ @@index([scope,created(sort: Desc),id(sort: Desc)],map: "intent_timeline")
  id String @id @db.Uuid
  scope String
  ownerKey String

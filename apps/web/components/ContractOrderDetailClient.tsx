@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { SaleDetail } from '@lumaes/contracts';
+import type { CatalogClientError } from '../lib/catalog-contract';
 import {
   fetchAdminSaleDetail,
   formatContractCancellationText,
@@ -18,7 +19,26 @@ import {
   type ContractSalesError,
 } from '../lib/contract-sales';
 import { formatMexicoDateTime } from '../lib/format';
+import { ContractOrderPersonalizationPanel } from './ContractOrderPersonalizationPanel';
 import { CompactTag } from './StatusBadges';
+
+type ContractOrderDetailTab = 'general' | 'personalization';
+
+function mapPersonalizationSecurityError(err: CatalogClientError): ContractSalesError {
+  return {
+    kind:
+      err.kind === 'unauthenticated'
+        ? 'unauthenticated'
+        : err.kind === 'forbidden'
+          ? 'forbidden'
+          : 'contract_error',
+    statusCode: err.statusCode,
+    code: null,
+    message: err.message,
+    clearStaleData: true,
+    needsLogin: err.needsLogin,
+  };
+}
 
 function detailErrorHeading(err: ContractSalesError): string {
   switch (err.kind) {
@@ -46,19 +66,28 @@ function detailErrorHeading(err: ContractSalesError): string {
 export function ContractOrderDetailClient({
   external,
   backHref,
+  initialTab = 'general',
 }: {
   external: string;
   backHref: string;
+  initialTab?: ContractOrderDetailTab;
 }) {
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorState, setErrorState] = useState<ContractSalesError | null>(null);
+  const [activeTab, setActiveTab] = useState<ContractOrderDetailTab>(initialTab);
+  const [personalizationRefreshSignal, setPersonalizationRefreshSignal] = useState<number>(0);
+  const [personalizationLoading, setPersonalizationLoading] = useState<boolean>(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
   const [announcement, setAnnouncement] = useState<string>('');
 
   const abortRef = useRef<AbortController | null>(null);
   const reqSeqRef = useRef<number>(0);
   const errorHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const generalTabRef = useRef<HTMLButtonElement | null>(null);
+  const personalizationTabRef = useRef<HTMLButtonElement | null>(null);
+  const prevExternalRef = useRef<string>(external);
+  const prevInitialTabRef = useRef<ContractOrderDetailTab>(initialTab);
 
   const loadDetail = useCallback(async (targetExternal: string, userInitiated = false) => {
     abortRef.current?.abort();
@@ -78,6 +107,7 @@ export function ContractOrderDetailClient({
     if (!result.ok) {
       if ('aborted' in result) return;
       setIsLoading(false);
+      setPersonalizationLoading(false);
       setDetail(null);
       setErrorState(result.error);
       setAnnouncement(result.error.message);
@@ -95,11 +125,75 @@ export function ContractOrderDetailClient({
 
   useEffect(() => {
     setCopyStatus('idle');
+    setPersonalizationLoading(false);
+    setPersonalizationRefreshSignal(0);
+    if (prevExternalRef.current !== external) {
+      prevExternalRef.current = external;
+      setActiveTab(initialTab);
+    } else if (prevInitialTabRef.current !== initialTab) {
+      prevInitialTabRef.current = initialTab;
+      setActiveTab(initialTab);
+    }
     void loadDetail(external, false);
     return () => {
       abortRef.current?.abort();
     };
-  }, [external, loadDetail]);
+  }, [external, initialTab, loadDetail]);
+
+  const handlePersonalizationSecurityError = useCallback((err: CatalogClientError) => {
+    abortRef.current?.abort();
+    reqSeqRef.current += 1;
+    setIsLoading(false);
+    setPersonalizationLoading(false);
+    setDetail(null);
+    setErrorState(mapPersonalizationSecurityError(err));
+    setAnnouncement(err.message);
+    window.requestAnimationFrame(() => {
+      errorHeadingRef.current?.focus();
+    });
+  }, []);
+
+  function selectTab(nextTab: ContractOrderDetailTab) {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    try {
+      const currentUrl = new URL(window.location.href);
+      if (nextTab === 'personalization') {
+        currentUrl.searchParams.set('vista', 'personalizacion');
+      } else {
+        currentUrl.searchParams.delete('vista');
+      }
+      window.history.replaceState(null, '', `${currentUrl.pathname}${currentUrl.search}`);
+    } catch {
+      /* Entorno sin History API */
+    }
+    setAnnouncement(
+      nextTab === 'personalization'
+        ? 'Pestaña Personalización e historial seleccionada.'
+        : 'Pestaña Información general seleccionada.',
+    );
+  }
+
+  function handleTabKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    let target: ContractOrderDetailTab = activeTab;
+    if (e.key === 'Home') {
+      target = 'general';
+    } else if (e.key === 'End') {
+      target = 'personalization';
+    } else {
+      target = activeTab === 'general' ? 'personalization' : 'general';
+    }
+    selectTab(target);
+    window.requestAnimationFrame(() => {
+      if (target === 'general') {
+        generalTabRef.current?.focus();
+      } else {
+        personalizationTabRef.current?.focus();
+      }
+    });
+  }
 
   async function handleCopyId(idValue: string) {
     try {
@@ -156,14 +250,17 @@ export function ContractOrderDetailClient({
             Detalle de pedido
           </h1>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-            Consulta la orden, sus artículos, pagos y referencias logísticas.
+            Consulta la orden, sus artículos, pagos, logística y el historial de personalización.
           </p>
         </div>
 
         <button
           type="button"
-          disabled={isLoading}
-          onClick={() => void loadDetail(external, true)}
+          disabled={isLoading || (activeTab === 'personalization' && personalizationLoading)}
+          onClick={() => {
+            void loadDetail(external, true);
+            setPersonalizationRefreshSignal((prev) => prev + 1);
+          }}
           className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors motion-reduce:transition-none hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px] sm:text-sm"
         >
           <svg
@@ -174,12 +271,20 @@ export function ContractOrderDetailClient({
             strokeWidth="1.6"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className={`h-3.5 w-3.5 shrink-0 ${isLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+            className={`h-3.5 w-3.5 shrink-0 ${
+              isLoading || (activeTab === 'personalization' && personalizationLoading)
+                ? 'animate-spin motion-reduce:animate-none'
+                : ''
+            }`}
           >
             <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.61" />
             <path d="M13.5 2.5v2.6h-2.6" />
           </svg>
-          <span>{isLoading ? 'Actualizando…' : 'Actualizar consulta'}</span>
+          <span>
+            {isLoading || (activeTab === 'personalization' && personalizationLoading)
+              ? 'Actualizando…'
+              : 'Actualizar consulta'}
+          </span>
         </button>
       </header>
 
@@ -282,6 +387,14 @@ export function ContractOrderDetailClient({
         <OrderDetailBody
           order={order}
           copyStatus={copyStatus}
+          activeTab={activeTab}
+          personalizationRefreshSignal={personalizationRefreshSignal}
+          generalTabRef={generalTabRef}
+          personalizationTabRef={personalizationTabRef}
+          onSelectTab={selectTab}
+          onTabKeyDown={handleTabKeyDown}
+          onPersonalizationSecurityError={handlePersonalizationSecurityError}
+          onPersonalizationLoadingChange={setPersonalizationLoading}
           onCopyId={() => void handleCopyId(order.external)}
         />
       ) : null}
@@ -292,10 +405,26 @@ export function ContractOrderDetailClient({
 function OrderDetailBody({
   order,
   copyStatus,
+  activeTab,
+  personalizationRefreshSignal,
+  generalTabRef,
+  personalizationTabRef,
+  onSelectTab,
+  onTabKeyDown,
+  onPersonalizationSecurityError,
+  onPersonalizationLoadingChange,
   onCopyId,
 }: {
   order: ContractSaleDetail;
   copyStatus: 'idle' | 'copied' | 'manual';
+  activeTab: ContractOrderDetailTab;
+  personalizationRefreshSignal: number;
+  generalTabRef: React.RefObject<HTMLButtonElement | null>;
+  personalizationTabRef: React.RefObject<HTMLButtonElement | null>;
+  onSelectTab: (tab: ContractOrderDetailTab) => void;
+  onTabKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void;
+  onPersonalizationSecurityError: (err: CatalogClientError) => void;
+  onPersonalizationLoadingChange: (loading: boolean) => void;
   onCopyId: () => void;
 }) {
   const orderStatusMeta = getContractOrderStatusPresentation(order.status);
@@ -441,8 +570,59 @@ function OrderDetailBody({
         </div>
       </section>
 
-      {/* Rejilla de 2 columnas en escritorio y 1 columna en tableta/móvil */}
-      <div className="grid grid-cols-1 items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      {/* Navegación secundaria de vistas (Información general v08 por defecto / Personalización e historial v13) */}
+      <div
+        role="tablist"
+        aria-label="Vistas de detalle de orden"
+        onKeyDown={onTabKeyDown}
+        className="flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] pb-px"
+      >
+        <button
+          ref={generalTabRef}
+          id="order-detail-tab-general"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'general'}
+          aria-controls="order-detail-panel-general"
+          tabIndex={activeTab === 'general' ? 0 : -1}
+          onClick={() => onSelectTab('general')}
+          className={`min-h-[44px] rounded-t-[7px] border-b-[3px] px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-[40px] sm:text-sm ${
+            activeTab === 'general'
+              ? 'border-[var(--accent)] bg-[var(--bg-surface)] text-[var(--accent-text)]'
+              : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Información general
+        </button>
+
+        <button
+          ref={personalizationTabRef}
+          id="order-detail-tab-personalization"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'personalization'}
+          aria-controls="order-detail-panel-personalization"
+          tabIndex={activeTab === 'personalization' ? 0 : -1}
+          onClick={() => onSelectTab('personalization')}
+          className={`min-h-[44px] rounded-t-[7px] border-b-[3px] px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-[40px] sm:text-sm ${
+            activeTab === 'personalization'
+              ? 'border-[var(--accent)] bg-[var(--bg-surface)] text-[var(--accent-text)]'
+              : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Personalización e historial
+        </button>
+      </div>
+
+      {/* Pestaña 1: Información general v08 */}
+      <div
+        id="order-detail-panel-general"
+        role="tabpanel"
+        aria-labelledby="order-detail-tab-general"
+        hidden={activeTab !== 'general'}
+      >
+        {/* Rejilla de 2 columnas en escritorio y 1 columna en tableta/móvil */}
+        <div className="grid grid-cols-1 items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         {/* Columna izquierda: Productos y variantes + Integridad + Marcas temporales */}
         <div className="min-w-0 space-y-3 md:space-y-4">
           {/* Sección B: Productos y variantes */}
@@ -1014,6 +1194,23 @@ function OrderDetailBody({
             </div>
           </section>
         </div>
+      </div>
+      </div>
+
+      {/* Pestaña 2: Personalización e historial v13 */}
+      <div
+        id="order-detail-panel-personalization"
+        role="tabpanel"
+        aria-labelledby="order-detail-tab-personalization"
+        hidden={activeTab !== 'personalization'}
+      >
+        <ContractOrderPersonalizationPanel
+          sale={order.external}
+          isActive={activeTab === 'personalization'}
+          refreshSignal={personalizationRefreshSignal}
+          onSecurityError={onPersonalizationSecurityError}
+          onLoadingChange={onPersonalizationLoadingChange}
+        />
       </div>
     </div>
   );

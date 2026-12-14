@@ -1,0 +1,5 @@
+# F11.5 · seguridad bff
+
+Se conservó apps/web/app/api/admin/catalog/route.ts. El POST exige testing privado, simulación y ML_MODE=disabled. Valida origen y host internos, sec-fetch-site, cabeceras de identidad, tipo, longitud y sesión. El destino es fijo con acción interna, sin redirecciones. Las respuestas llevan no-store y el BFF rechaza falta de banderas seguras. El API comprueba gate, vínculo, vendedor, negocio y generación autorizados. catalog vuelve a validar sesión, propietario, vigencia y permisos dentro del bloqueo de ámbito. Las claves permitidas se validan por operación.
+
+Las respuestas proyectan datos administrativos sin exponer conversaciones, tokens, secretos, material TLS o destinatarios. El texto administrativo debe mostrarse como texto plano. Las pruebas cubrieron sesión revocada, ausencia, origen, CSRF, manipulación, tamaño, 503 y banderas incompatibles. Las escrituras de configuración solo se ejercitaron en una composición aislada. Los permisos de mensajes otorgados al simulador de seed son de contrato sintético. No hay acceso a un proveedor comercial.

@@ -1,0 +1,7 @@
+# F11.4 · reconstruccion limpia
+
+Clon independiente con git clone --no-hardlinks --no-local desde main tras el commit. Se comprobó el mismo SHA, fsck y estado limpio antes y después. Sin copiar perfiles del origen. La construcción usa caché Docker y descarga dependencias de imagen cuando procede. La comprobación offline se refiere a pnpm sobre la imagen deps.
+
+Para reproducir, partir del commit en un directorio nuevo. Usar scripts/frontend-testing.ps1 con -Regression -Audit. Reservar un número de proyecto y subred libre en una copia externa del script y de infrastructure/docker/compose.audit.yaml (119 → 123 en esta corrida), apuntar Set-Location al clon y al overlay externo. Ejecutar init, build, database, migraciones y basefixture según validacion-migraciones, services, test, scenarios, monitor, sondas externas, seed normal, check y stop. Nunca reutilizar el perfil ya poblado. Se verificó pnpm install --offline --frozen-lockfile --strict-peer-dependencies en deps con --network none.
+
+APP_ENV=testing, ML_MODE=disabled y contrato con commercial=false y automationAllowed=false. API, Web, Worker, PostgreSQL, Redis, OAuth ficticio y WireMock en composición. El proveedor HTTPS de mensajería, catálogo, decisiones, despacho, consumo e interfaces administrativas se ejercitan en los tests. Las sondas adicionales de indisponibilidad, navegación y BFF ampliado están en el espacio local de auditoría y no vienen en Git.

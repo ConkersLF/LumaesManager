@@ -1,0 +1,5 @@
+# F11.5 · validacion previsualizacion
+
+Solo texto literal, letras, marcas Unicode, números, espacios y puntuación permitida, con un único {productos}. Se rechazan llaves sobrantes, variables ajenas, HTML y expresiones. No se evalúa código. Nombre y motivo de 1 a 100 caracteres admitidos y no vacíos. Techo entero de 1 a 350 puntos de código, texto fuente dentro del techo. El ejemplo usa 320. Son límites internos. La decisión aplica además el mínimo con la evidencia de la opción de contacto.
+
+Para templatePreview obtener ids por catalogPage y combinar cantidades como cadenas. Probar MLM101 variante 1 con 20, MLM103 variante 3 con 10, MLM104 variante 4 con USB grabada, varias líneas y una estándar MLM109 variante 9. Los datos de diseño se resuelven de la regla. Las instrucciones se devuelven aparte. Las líneas no grabables producen avisos. Si ninguna aplica, no_engraving. Si no cabe el resultado, invalid_or_too_long, sin recortar ni producir un borrador. La clasificación de la regla y la elegibilidad para contacto son comprobaciones distintas.

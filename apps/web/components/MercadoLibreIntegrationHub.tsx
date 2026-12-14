@@ -2,6 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { IntegrationMonitorTab } from '../lib/integration-monitor';
+import { ContractAutomationsView } from './ContractAutomationsView';
 import { IntegrationMonitorClient } from './IntegrationMonitorClient';
 import { MercadoLibreIntegrationClient } from './MercadoLibreIntegrationClient';
 
@@ -17,16 +18,28 @@ export function MercadoLibreIntegrationHub({
   contractMonitorEnabled: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<IntegrationMonitorTab>(initialTab);
-  const [monitorLoading, setMonitorLoading] = useState<boolean>(initialTab === 'monitor');
-  const [refreshSignal, setRefreshSignal] = useState<number>(0);
+  const [monitorLoading, setMonitorLoading] = useState<boolean>(
+    initialTab === 'monitor' && contractMonitorEnabled,
+  );
+  const [automationsLoading, setAutomationsLoading] = useState<boolean>(
+    initialTab === 'automations' && contractMonitorEnabled,
+  );
+  const [monitorRefreshSignal, setMonitorRefreshSignal] = useState<number>(0);
+  const [automationsRefreshSignal, setAutomationsRefreshSignal] = useState<number>(0);
 
   const connectionTabRef = useRef<HTMLButtonElement | null>(null);
   const monitorTabRef = useRef<HTMLButtonElement | null>(null);
+  const automationsTabRef = useRef<HTMLButtonElement | null>(null);
 
   function selectTab(next: IntegrationMonitorTab) {
     if (next === activeTab) return;
     setActiveTab(next);
-    const vistaParam = next === 'monitor' ? 'monitoreo' : 'conexion';
+    const vistaParam =
+      next === 'monitor'
+        ? 'monitoreo'
+        : next === 'automations'
+          ? 'automatizaciones'
+          : 'conexion';
     window.history.replaceState(
       null,
       '',
@@ -35,17 +48,18 @@ export function MercadoLibreIntegrationHub({
   }
 
   function handleTabKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const order: IntegrationMonitorTab[] = ['connection', 'monitor'];
+    const order: IntegrationMonitorTab[] = ['connection', 'monitor', 'automations'];
     const currentIdx = order.indexOf(activeTab);
     let nextTab: IntegrationMonitorTab | null = null;
 
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      const nextIdx = (currentIdx + 1) % order.length;
-      nextTab = order[nextIdx];
+    if (e.key === 'ArrowRight') {
+      nextTab = order[(currentIdx + 1) % order.length];
+    } else if (e.key === 'ArrowLeft') {
+      nextTab = order[(currentIdx - 1 + order.length) % order.length];
     } else if (e.key === 'Home') {
       nextTab = 'connection';
     } else if (e.key === 'End') {
-      nextTab = 'monitor';
+      nextTab = 'automations';
     }
 
     if (!nextTab) return;
@@ -53,10 +67,24 @@ export function MercadoLibreIntegrationHub({
     selectTab(nextTab);
     if (nextTab === 'connection') {
       connectionTabRef.current?.focus();
-    } else {
+    } else if (nextTab === 'monitor') {
       monitorTabRef.current?.focus();
+    } else {
+      automationsTabRef.current?.focus();
     }
   }
+
+  const showRefreshButton =
+    (activeTab === 'monitor' || activeTab === 'automations') && contractMonitorEnabled;
+  const activeRefreshLoading =
+    activeTab === 'automations' ? automationsLoading : monitorLoading;
+
+  const activeTabId =
+    activeTab === 'connection'
+      ? 'ml-tab-connection'
+      : activeTab === 'monitor'
+        ? 'ml-tab-monitor'
+        : 'ml-tab-automations';
 
   return (
     <div className="space-y-3 md:space-y-4">
@@ -69,7 +97,7 @@ export function MercadoLibreIntegrationHub({
         <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)]">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
           <span>
-            {activeTab === 'monitor'
+            {activeTab === 'monitor' || activeTab === 'automations'
               ? 'Testing · comercial deshabilitado'
               : `Simulación · ${appEnv}`}
           </span>
@@ -83,17 +111,25 @@ export function MercadoLibreIntegrationHub({
             Integración Mercado Libre
           </h1>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-            {activeTab === 'monitor'
-              ? 'Consulta la instantánea persistida del contrato de prueba y sus proyecciones operativas.'
-              : 'Consulta la autorización de prueba y el estado de las credenciales en custodia.'}
+            {activeTab === 'automations'
+              ? 'Consulta las intenciones de envío, historial del proveedor privado y decisiones que requieren revisión.'
+              : activeTab === 'monitor'
+                ? 'Consulta la instantánea persistida del contrato de prueba y sus proyecciones operativas.'
+                : 'Consulta la autorización de prueba y el estado de las credenciales en custodia.'}
           </p>
         </div>
 
-        {activeTab === 'monitor' && contractMonitorEnabled ? (
+        {showRefreshButton ? (
           <button
             type="button"
-            disabled={monitorLoading}
-            onClick={() => setRefreshSignal((prev) => prev + 1)}
+            disabled={activeRefreshLoading}
+            onClick={() => {
+              if (activeTab === 'automations') {
+                setAutomationsRefreshSignal((prev) => prev + 1);
+              } else {
+                setMonitorRefreshSignal((prev) => prev + 1);
+              }
+            }}
             className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors motion-reduce:transition-none hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[40px] sm:text-sm"
           >
             <svg
@@ -104,12 +140,12 @@ export function MercadoLibreIntegrationHub({
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={`h-3.5 w-3.5 shrink-0 ${monitorLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
+              className={`h-3.5 w-3.5 shrink-0 ${activeRefreshLoading ? 'animate-spin motion-reduce:animate-none' : ''}`}
             >
               <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.61" />
               <path d="M13.5 2.5v2.6h-2.6" />
             </svg>
-            <span>{monitorLoading ? 'Actualizando…' : 'Actualizar consulta'}</span>
+            <span>{activeRefreshLoading ? 'Actualizando…' : 'Actualizar consulta'}</span>
           </button>
         ) : null}
       </header>
@@ -156,15 +192,27 @@ export function MercadoLibreIntegrationHub({
         >
           Monitoreo de contrato
         </button>
+
+        <button
+          ref={automationsTabRef}
+          id="ml-tab-automations"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'automations'}
+          aria-controls="ml-tabpanel"
+          tabIndex={activeTab === 'automations' ? 0 : -1}
+          onClick={() => selectTab('automations')}
+          className={`min-h-[44px] rounded-t-[7px] px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+            activeTab === 'automations'
+              ? 'border-b-2 border-[var(--accent)] bg-[var(--bg-surface)] text-[var(--accent-text)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Automatizaciones
+        </button>
       </div>
 
-      <div
-        id="ml-tabpanel"
-        role="tabpanel"
-        aria-labelledby={
-          activeTab === 'connection' ? 'ml-tab-connection' : 'ml-tab-monitor'
-        }
-      >
+      <div id="ml-tabpanel" role="tabpanel" aria-labelledby={activeTabId}>
         {activeTab === 'connection' ? (
           labConnectionEnabled ? (
             <MercadoLibreIntegrationClient appEnv={appEnv} embedded />
@@ -176,11 +224,17 @@ export function MercadoLibreIntegrationHub({
               La conexión ficticia de laboratorio v06 no está habilitada en este perfil.
             </section>
           )
-        ) : (
+        ) : activeTab === 'monitor' ? (
           <IntegrationMonitorClient
             contractMonitorEnabled={contractMonitorEnabled}
-            refreshSignal={refreshSignal}
+            refreshSignal={monitorRefreshSignal}
             onLoadingChange={setMonitorLoading}
+          />
+        ) : (
+          <ContractAutomationsView
+            contractMonitorEnabled={contractMonitorEnabled}
+            refreshSignal={automationsRefreshSignal}
+            onLoadingChange={setAutomationsLoading}
           />
         )}
       </div>

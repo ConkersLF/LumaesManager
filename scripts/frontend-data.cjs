@@ -35,7 +35,7 @@ async function main(){
  if(old){
    assert.equal(old.actorId,user.id);
    if(fs.existsSync(pin)&&fs.readFileSync(pin,'utf8').trim()===old.id+'/'+old.generation&&
-     fs.readFileSync(dir+'profile','utf8')===profile&&old.expiresAt>new Date(Date.now()+120000)&&old.status==='CONNECTED'){
+     fs.existsSync(dir+'f115')&&fs.readFileSync(dir+'f115','utf8')===old.generation&&fs.readFileSync(dir+'profile','utf8')===profile&&old.expiresAt>new Date(Date.now()+120000)&&old.status==='CONNECTED'){
       console.log('Existing generation reused',profile);return;
    }
  }
@@ -49,7 +49,7 @@ async function main(){
  const replies=[ok({user_id:b.seller,token_type:'Bearer',expires_in:604800,scope:'offline_access read',
    access_token:randomUUID(),refresh_token:randomUUID()}),ok({id:b.seller,site_id:b.site})];
  const market=new Market(db,b,{clientSecret:randomUUID(),pkce:randomBytes(32),kid:'k1',keys:new Map([['k1',randomBytes(32)]]),
-   requiredScopes:['read','offline_access'],permissions:['identity','orders','shipments','feeds']},new Controlled(replies));
+   requiredScopes:['read','offline_access'],permissions:['identity','orders','shipments','feeds','messages']},new Controlled(replies));
  stage='fixture';
  const start=await market.begin(actor,redis);
  await market.complete(actor,redis,new URLSearchParams({state:start.get('state'),code:randomUUID()}));
@@ -61,16 +61,27 @@ async function main(){
     application_id:b.application,user_id:b.seller,topic,sent:new Date().toISOString()});
  const submit=async(data,topic='orders_v2')=>{
     replies.push(ok(data));
-    await sales.receive(notice(data.id,topic),topic);
+    const key=await sales.receive(notice(data.id,topic),topic);
     assert.equal(await sales.consume((await sales.reserve())[0]),true);
+    return key;
  };
  const line=(i,v=i+1)=>({item:{id:'MLM'+(101+i),variation_id:String(v),seller_sku:names[i]+'-'+v},quantity:2,unit_price:'49.99'});
+ const samples=[],modes=['confirmed','lost','reject','requested','review','blocked','draft'];
+ const base=BigInt('0x'+generation.replaceAll('-','').slice(0,15))+10000000000000000000n;
  if(profile!=='empty'){
   for(let i=0;i<54;i++){
     stage='order '+i;
-    const id=String(9007199254740993123n+BigInt(i)),time=new Date(Date.UTC(2026,11,1+i%12)).toISOString();
+    const mode=i>=12&&i%6===0?modes[i/6-2]:undefined;
+    const id=String((mode?base:9007199254740993123n)+BigInt(i)),time=mode?new Date(Date.now()-60000).toISOString():new Date(Date.UTC(2026,11,1+i%12)).toISOString();
     const status=['paid','payment_required','cancelled'][i%3],multi=i%6===0;
     const amount=multi?'299.94':'99.98';
+    if(mode){
+      const data={id,seller:{id:b.seller},status,date_created:time,last_updated:time,pack_id:'8'+id,
+        order_items:[line(0)],currency_id:'MXN',total_amount:'99.98',paid_amount:'99.98',
+        payments:[{id:String(701+i),status:'approved',transaction_amount:'99.98',currency_id:'MXN',date_approved:time}]};
+      samples.push({mode,data,notice:await submit(data)});
+      continue;
+    }
     await submit({id,seller:{id:b.seller},status,date_created:time,last_updated:time,
       ...(i<2?{pack_id:'801',shipping:{id:'91'}}:{}),currency_id:'MXN',total_amount:i===5?undefined:amount,
       ...(status==='cancelled'?{cancel_detail:{group:'buyer',code:'test'}}:{}),
@@ -94,9 +105,11 @@ async function main(){
     await sales.receive(notice('7002'));
   }
  }
+ stage='samples';await automationSamples(db,market,actor,replies,samples,profile);
  stage='verify';
  assert.equal(await db.salesOrder.count({where:{scope:sales.scope}}),profile==='empty'?0:54);
  await db.adminSession.update({where:{digest:actor.digest},data:{revokedAt:new Date()}});
+ fs.writeFileSync(dir+'f115',generation);
  fs.writeFileSync(dir+'profile',profile);
  fs.writeFileSync(pin,connectionId+'/'+generation);
  console.log('Testing snapshot ready',profile);
@@ -106,3 +119,76 @@ async function main(){
  }
 }
 main().catch(e=>{console.error('Fixture blocked',stage,e.name,e.code??'');process.exit(1)});
+// Only invoked by the explicit frontend fixture job. No consumer is registered.
+async function automationSamples(db,market,actor,replies,samples,profile){
+ const {catalog}=api('./dist/market/catalog');
+ const {PrivateFlow}=api('./dist/market/private-flow');
+ const {Interlock}=api('./dist/market/network');
+ const {provider}=api('./dist/market/fixture-provider');
+ const context=await market.salesContext(actor),scope=api('./dist/market/sales').scopeOf(context);
+ const run=data=>catalog(db,context,actor.digest,data);
+ if(profile==='empty')return;
+ await run({op:'install'});
+ const items=await run({op:'list'});
+ const usb=items.products.find(p=>p.item==='MLM104'&&p.variation==='4');
+ await run({op:'revise',product:usb.id,request:randomUUID(),expected:1,reason:'Ejemplo USB',kind:'engraving',design:'text',active:true,additional:true});
+ let expected=0;
+ const change=async(op,data)=>{
+   const result=await run({op,expected,reason:'Ejemplo local',...data});
+   expected=result.head;
+   return result.id;
+ };
+ for(const name of ['Nombres','Texto','Diseño','Múltiples unidades','Grabado general']){
+   const data={name,body:name+'. Para {productos}, comparte los datos de cada pieza.',ceiling:320};
+   let id=await change('templateCreate',data);
+   if(name==='Nombres'){
+     id=await change('templateActivate',{id});
+     await change('templateDeactivate',{id});
+   }
+   if(name==='Grabado general'){
+     id=await change('templateRevise',{...data,id,body:api('./dist/market/decision-engine').templateBody});
+     await change('templateActivate',{id});
+   }
+ }
+ const fake=await provider(),epoch=randomUUID(),file=fake.dir+'/epoch';
+ fs.writeFileSync(file,epoch);
+ const gate=new Interlock({binding:b,connectionId:context.connectionId,generation:context.generation,
+   mode:'simulation',approved:true,epoch,permissions:['orders','messages'],allow:['orders','messages','dispatch','consume','receive']},file);
+ const push=data=>replies.push({status:200,body:JSON.stringify(data)});
+ const source=async pack=>{
+   const {data,mode}=samples.find(s=>s.data.pack_id===pack);
+   const created=new Date(Date.parse(data.date_created)+1000).toISOString();
+   const meaning=mode==='requested'?'requested':mode==='review'?'unclear':'unrelated';
+   push(data);
+   push({paging:{offset:0,limit:10,total:1},conversation_status:{status:'active',path:'/packs/'+pack+'/sellers/'+b.seller+'/conversations/agent'},
+    messages:[{id:'m1',from:{user_id:b.seller},to:{user_id:'45'},message_date:{created}}]});
+   const coverage=mode==='requested'?(await db.salesLine.findMany({where:{active:true,order:{scope,pack}},include:{order:true}}))
+     .map(l=>({line:l.id,quantity:l.quantity.toFixed(),revision:l.order.revision})):[];
+   return {scope,pack,seller:b.seller,members:[data.id],conversation:'fixture-chat-'+pack,recipient:'fixture-agent',
+     observed:Date.now(),history:true,complete:true,verified:true,allowed:mode!=='blocked',available:1,limit:320,uncertain:false,
+     messages:[{id:'m1',outbound:true,created,meaning,verified:true}],coverage};
+ };
+ const flow=new PrivateFlow(db,market,context,actor.digest,gate,
+   {start:Date.now()-300000,age:3600000,ttl:240000,grant:'fixture_engraving'},source,fake.channel);
+ const queue=flow.queue();
+ try{
+   for(const {notice,mode} of samples){
+     stage='automation '+mode;
+     const result=await flow.prepare(notice);
+     if(['confirmed','lost','reject'].includes(mode)){
+       assert.equal(result.state,'PREPARED');
+       fake.control.mode=mode;
+       const [ticket]=await flow.dispatch(queue);
+       await (await queue.getJob(ticket.ticket)).remove();
+       await flow.consume(ticket);
+       const intent=await db.sendIntent.findUniqueOrThrow({where:{id:ticket.id}});
+       assert.equal(intent.state,({confirmed:'CONFIRMED',lost:'UNCERTAIN',reject:'REJECTED'})[mode]);
+     }else assert.equal(result.state,({requested:'ALREADY_REQUESTED',review:'MANUAL_REVIEW',blocked:'BLOCKED',draft:'PREPARED'})[mode]);
+   }
+   for(const offset of [4,5,9]){
+     const request=randomUUID();
+     await run({op:'evaluate',orders:[String(9007199254740993123n+BigInt(offset))],request});
+     await run({op:'decide',request});
+   }
+ }finally{await queue.close();fake.server.close()}
+}

@@ -23,8 +23,13 @@ export async function readPages(market:Pick<Market,'conversation'>,pack:string){
 
 export const templateBody='Hola, gracias por tu compra. Para personalizar {productos}, ¿nos compartes los datos del grabado de cada pieza? Si varias llevan el mismo diseño, indícanos cuáles.';
 export type Piece={item:string;variation:string|null;quantity:string;name:string;design:string|null};
+export function validBody(body:string){
+  const plain=body.replace('{productos}','');
+  return Array.from(body).length<=350&&plain!==body&&!!plain.trim()&&
+    /^[\p{L}\p{M}\d .,¡!¿?:;()-]+$/u.test(plain);
+}
 export function render(body:string,lines:Piece[],max:number){
-  if(body!==templateBody||!Number.isInteger(max)||max<1||max>350||!lines.length)return null;
+  if(!validBody(body)||!Number.isInteger(max)||max<1||max>350||!lines.length)return null;
   const parts:string[]=[];
   for(const l of lines){
     if(!/^[1-9]\d{0,29}$/.test(l.quantity)||!/^([\p{L} ]{1,70})$/u.test(l.name)||

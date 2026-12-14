@@ -39,6 +39,7 @@ function getSourceLabel(
 }
 
 export function ProductsWorkspace({
+  embedded = false,
   appEnv,
   initialRules,
   initialSource,
@@ -46,6 +47,7 @@ export function ProductsWorkspace({
   initialFilters,
   initialSelectedId,
 }: {
+  embedded?: boolean;
   appEnv: string;
   initialRules: readonly LabListingRule[];
   initialSource: LabDataSource | null;
@@ -99,9 +101,10 @@ export function ProductsWorkspace({
   // Sincroniza URL con filtros y regla seleccionada sin alterar scroll
   useEffect(() => {
     const qs = buildProductsQueryString(filters, selectedId);
-    const nextUrl = qs ? `/productos?${qs}` : '/productos';
+    const basePath = embedded ? '/productos?fuente=laboratorio' : '/productos';
+    const nextUrl = qs ? `${basePath}${embedded ? '&' : '?'}${qs}` : basePath;
     window.history.replaceState(null, '', nextUrl);
-  }, [filters, selectedId]);
+  }, [embedded, filters, selectedId]);
 
   // Bloqueo de scroll y manejo de Escape para el drawer lateral
   useEffect(() => {
@@ -317,22 +320,23 @@ export function ProductsWorkspace({
         {announcement}
       </div>
 
-      {/* Encabezado limpio */}
-      <header className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[22px] lg:text-2xl">
-            Productos y personalización
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
-            Administra reglas de grabado, variantes y guías por publicación.
-          </p>
-        </div>
+      {!embedded ? (
+        <header className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)] sm:text-[22px] lg:text-2xl">
+              Productos y personalización
+            </h1>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
+              Administra reglas de grabado, variantes y guías por publicación.
+            </p>
+          </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)] whitespace-nowrap">
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-          <span>Simulación · {appEnv}</span>
-        </span>
-      </header>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)] whitespace-nowrap">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+            <span>Simulación · {appEnv}</span>
+          </span>
+        </header>
+      ) : null}
 
       {/* Franja de contexto operativo real */}
       <section

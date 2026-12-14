@@ -38,6 +38,7 @@ export default async function PedidoContratoDetallePage({
   const backHref = parseSafeContractReturnHref(
     typeof volverRaw === 'string' ? volverRaw : null,
   );
+  const initialTab = rawSearch.vista === 'personalizacion' ? 'personalization' : 'general';
 
   let decodedExternal = external;
   try {
@@ -54,7 +55,11 @@ export default async function PedidoContratoDetallePage({
       variant="orders"
     >
       {contractEnabled ? (
-        <ContractOrderDetailClient external={decodedExternal} backHref={backHref} />
+        <ContractOrderDetailClient
+          external={decodedExternal}
+          backHref={backHref}
+          initialTab={initialTab}
+        />
       ) : (
         <section
           role="alert"

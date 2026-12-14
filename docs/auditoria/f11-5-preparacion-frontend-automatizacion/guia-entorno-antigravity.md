@@ -1,0 +1,9 @@
+# F11.5 · guia entorno antigravity
+
+1. Desde D:/Desarrollo/LumaesManager iniciar Docker Desktop y scripts/actualizar-lumaes.bat. Usar opción 2 para compilar los cambios locales, comprobar migraciones de testing y abrir la aplicación. La opción 7 ejecuta validación completa por separado.
+2. Usar opción 4 y confirmar la carga de normal, empty o exceptions solo en testing. Una generación de F10 anterior no incluye los ejemplos nuevos. La carga explícita conserva generaciones previas. Repetir el perfil ya vigente puede reutilizarlo.
+3. Verificar con opción 5 PostgreSQL, Redis, API, Worker, Web, OAuth ficticio, WireMock y entrada local. Revisar opción 6 si un servicio no arranca. La aplicación se abre con Edge en https://127.0.0.1:3447/login. La cuenta ficticia local se consulta de forma privada en .local/lumaui102/admin.private.json. Nunca compartir el contenido. Seguir docs/GUIA-ARRANQUE-LOCAL.md. No instalar certificados ni cambiar hosts.
+4. Comprobar /, /pedidos, /productos, /laboratorio e /integracion/mercadolibre. Las interfaces v11 a v14 aún no existen. El único contrato de esta fase es POST /api/admin/catalog. Ver los cuatro handoffs.
+5. Usar opción 8 para detener los servicios conservando volúmenes. La opción 0 solo cierra el menú.
+
+Para reproducir la auditoría usar un proyecto desechable libre. Se adaptaron fuera del repositorio el número 119 a 124 y las rutas de scripts/frontend-testing.ps1 e infrastructure/docker/compose.audit.yaml. Con -Regression -Audit ejecutar init, build, start, test, scenarios, seed y check con el mismo -Data por perfil. Para scripts/catalog-check.cjs usar la imagen de aplicación en la red privada y montar solo el administrador ficticio del perfil como /account de solo lectura. Ejecutar node scripts/catalog-check.cjs únicamente después de seed no vacío en una base desechable, pues revisa reglas. Terminar con stop. Nunca reutilizar los datos de esta auditoría para una prueba de instalación limpia.
