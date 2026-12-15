@@ -1,3 +1,4 @@
+import {board} from './board';
 import {operations} from './assessment';
 import {pieces} from './pieces';
 import {loadRing,type Ring} from './custody';
@@ -29,7 +30,7 @@ const names=['Lapiceros de bambú','Lapiceros de aluminio','Destapadores de made
 const skus=['BAMBU','ALUMINIO','DESTAPADOR','USB','POSAVASOS','TERMO','ESPEJO','CAJA','ORGANZA'];
 const flags={automationAllowed:false,commercial:false,source:'contract'};
 type Context=Binding&{connectionId:string;generation:string};
-export async function catalog(db:Database,context:Context,digest:string,body:unknown,keysForContent?:Ring){
+export async function catalog(db:Database,context:Context,digest:string,body:unknown,keysForContent?:Ring,measure?:(ms:number)=>void){
   check(context);
   ensure(context.businessId===ownerBusiness&&identifier(context.connectionId)&&identifier(context.generation),403);
   ensure(body&&typeof body==='object'&&!Array.isArray(body));
@@ -51,7 +52,7 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
     const c=await tx.marketConnection.findFirst({where:{...binding,id:connectionId,status:'CONNECTED',
       expiresAt:{gt:now},permissions:{has:'orders'},scopes:{has:'read'}},select:{id:true}});
     ensure(c,403);
-    if([...operations,'pieceList','pieceHistory','pieceRead','pieceSave','piecePreview','replyContent','replyFiles'].includes(op)){
+    if([...operations,'personalizationBoard','pieceList','pieceHistory','pieceRead','pieceSave','piecePreview','replyContent','replyFiles'].includes(op)){
       const valid=await tx.$queryRaw`SELECT digest FROM "AdminSession" WHERE digest=${digest}
         AND "revokedAt" IS NULL AND "expiresAt">clock_timestamp() AND "idleUntil">clock_timestamp() FOR SHARE`;
       ensure(Array.isArray(valid)&&valid.length,401);
@@ -59,6 +60,7 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
        AND generation=${context.generation}::uuid AND status='CONNECTED' AND "expiresAt">clock_timestamp()
        AND permissions @> ARRAY['orders','messages']::text[] AND scopes @> ARRAY['read']::text[] FOR SHARE`;
       ensure(Array.isArray(granted)&&granted.length,403);
+      if(op==='personalizationBoard')return board(tx,scope,replyTenant(context),input,keysForContent??loadRing(),n=>{throw new CatalogError(n)},measure);
       return pieces(tx,scope,replyTenant(context),actor,input,keysForContent??loadRing(),code=>{throw new CatalogError(code)});
     }
     if(op==='replyPage'){

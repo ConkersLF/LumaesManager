@@ -1,0 +1,6 @@
+# F12.6 · idempotencia conflictos
+
+workApply se identifica por scope y request UUID. El servidor comprueba sesión y conexión y compara venta, actor y digest del cuerpo ordenado por claves de primer nivel. El comando nuevo requiere expected igual a workStatus.version y fingerprint exacto. Se conserva un evento con recibo id, version, action y replay=false. El mismo comando exacto puede obtener replay=true aunque haya cambiado la autorización. Reutilización incompatible o conflicto de versión da 409. El recibo acredita historia, nunca permiso presente.
+
+Si se pierde la respuesta, conservar en memoria cuerpo y UUID, consultar historial y estado y permitir sólo reenvío explícito idéntico. Una propuesta corregida requiere nueva consulta, confirmación y UUID nuevo. En 409 conservar propuesta local y última versión por separado, comparar y resolver sin mezclar automáticamente. pieceSave y pieceRequirements tienen expected numérico y no tienen replay. assessmentSave usa huella como expected y deduplica la evaluación. La prueba de importación modificada mantiene el cuerpo original en memoria y comprueba ausencia de escritura. La conservación visual de borradores en React queda para la implementación de UI.
+

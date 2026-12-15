@@ -1,5 +1,9 @@
 # Transferencia al siguiente agente
 
+## 2026-12-15 · F12.6 · Preparación de personalizaciones
+
+[Bandeja, liberaciones históricas y cuatro guías de integración](auditoria/f12-6-preparacion-frontend-personalizaciones/resumen.md). Perfil privado f12 con 60 ventas. Suite 689/689, 79 escenarios y 60 comprobaciones de navegador. Sin cambios visuales ni migraciones. lumaaudit131 detenido. Cambios locales sin commit. Esperar autorización para otra fase.
+
 ## F12.5 · Consolidación local de F12
 
 Candidato con las migraciones 15 a 18 y pruebas privadas de respuestas, custodia, instrucciones, suficiencia y trabajo sintético. Ejecutar scripts/audit-f12.ps1 en un clon limpio con bloque libre. La validación y el identificador final se documentan después del commit. No activar integración real ni avanzar de fase.

@@ -1,17 +1,17 @@
-# PowerShell 7. Run only from a clean disposable clone.
-param([ValidateSet('init','build','database','upgrade','migrations','basefixture','services','seed','test','scenarios','bff','visual','status','stop')]$Phase='status',
- [ValidateRange(130,239)][int]$SubnetId=130)
+# PowerShell 7. Clean clone by default. Development uses a dedicated audit project.
+param([ValidateSet('init','build','compile','database','upgrade','migrations','basefixture','services','seed','test','scenarios','bff','visual','f12','probe','restart','empty','exceptions','status','stop')]$Phase='status',
+ [ValidateRange(130,239)][int]$SubnetId=130,[switch]$Development)
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot
 Set-Location $repo
 $name="lumaaudit$SubnetId"
 $dir=Join-Path $repo ".local/$name"
 if($Phase -eq 'init'){
- if((Test-Path "$repo/.local") -or (git status --porcelain) -or (docker image ls -q "$name*:test")){throw 'Use a clean clone and unused project'}
+ if((!$Development -and ((Test-Path "$repo/.local") -or (git status --porcelain))) -or (docker image ls -q "$name*:test")){throw 'Use a clean clone and unused project'}
  if($LASTEXITCODE){throw 'Check Docker'}
 }
-$task=if($Phase -in 'upgrade','bff','visual'){'status'}else{$Phase}
-. "$PSScriptRoot/frontend-testing.ps1" $task -Regression -Audit -AuditBlock $SubnetId
+$task=if($Phase -in 'upgrade','bff','visual','f12','probe','restart','empty','exceptions'){'status'}else{$Phase}
+. "$PSScriptRoot/frontend-testing.ps1" $task -Regression -Audit -AuditBlock $SubnetId -Pieces:$Development
 if($project -ne $name -or $base -ne $dir){throw 'Project mismatch'}
 if($Phase -eq 'build'){
  docker run --rm --network none "${name}-deps:test" pnpm install --offline --frozen-lockfile --strict-peer-dependencies
@@ -54,4 +54,25 @@ if($Phase -eq 'bff'){
 if($Phase -eq 'visual'){
  docker run --rm --network "${name}_private" -e APP_ENV=testing -e ML_MODE=disabled -v "${dir}/admin.private.json:/account:ro" -v "${repo}/scripts/f12-visual.cjs:/workspace/audit.cjs:ro" "${name}-browser:test" node audit.cjs
  Assert-Command
+}
+
+
+if($Phase -in 'f12','probe','restart','empty','exceptions'){
+ if(!$Development){throw 'Requires isolated development project'}
+ if($Phase -in 'empty','exceptions'){
+  Invoke-FrontendCompose run --rm -T --no-deps -v "${dir}:/output" -v "${repo}/scripts/frontend-data.cjs:/workspace/scripts/frontend-data.cjs:ro" api node scripts/frontend-data.cjs $Phase
+  Invoke-FrontendCompose run --rm -T --no-deps -v "${dir}/admin.private.json:/account:ro" -v "${repo}/scripts/f12-bff.cjs:/workspace/scripts/check.cjs:ro" api node scripts/check.cjs $Phase
+ }elseif($Phase -eq 'f12'){
+  if((docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "${name}_engraving") -ne $name){throw 'Custody volume'}
+  docker run --rm --network none --user 0 -v "${name}_engraving:/ring" $image node -e 'const fs=require("node:fs");if(!fs.readdirSync("/ring").length)for(const key of ["integrity","alias","content-v1","active"]){const f="/ring/"+key;fs.writeFileSync(f,key==="active"?"content-v1":require("node:crypto").randomBytes(32),{mode:0o400,flag:"wx"});fs.chownSync(f,1000,1000)}'
+  Assert-Command
+  Invoke-FrontendCompose run --rm -T --no-deps -e F126=private -v "${dir}:/output" -v "${repo}/scripts/frontend-data.cjs:/workspace/scripts/frontend-data.cjs:ro" -v "${repo}/scripts/f12-data.cjs:/workspace/scripts/f12-data.cjs:ro" api node scripts/frontend-data.cjs f12
+ }elseif($Phase -eq 'probe'){
+  Invoke-FrontendCompose run --rm -T --no-deps -v "${dir}/admin.private.json:/account:ro" -v "${repo}/scripts/f12-bff.cjs:/workspace/scripts/check.cjs:ro" api node scripts/check.cjs pieces
+ }else{
+  try{
+   Invoke-FrontendCompose stop api
+   Invoke-FrontendCompose exec -T web node -e 'const origin="http://web:3000";fetch(origin+"/api/admin/catalog",{method:"POST",headers:{origin,cookie:"lumaes_session="+require("node:crypto").randomBytes(32).toString("base64url"),"content-type":"application/json"},body:JSON.stringify({op:"personalizationBoard"})}).then(r=>{console.log("catalog outage",r.status);if(r.status!==503)process.exit(1)})'
+  }finally{Invoke-FrontendCompose up -d --no-build --wait api}
+ }
 }

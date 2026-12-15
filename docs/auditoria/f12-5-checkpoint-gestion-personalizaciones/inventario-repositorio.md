@@ -1,0 +1,173 @@
+# F12.5 · Inventario del repositorio
+
+Rama main. Índice inicialmente vacío. 771 rutas rastreadas en el padre y 893 en el candidato. 136 rutas intervenidas, 122 altas y 14 modificaciones. Sin eliminaciones. Se conservaron las referencias de UI, BAT, lockfile, Dockerfiles y migraciones anteriores. Los cambios funcionales son los existentes al iniciar F12.5. Esta fase añade pruebas, documentación y arneses. Se preservaron las líneas finales en blanco de documentos anteriores y replies.ts para no reescribir evidencia.
+
+F12.1 incorpora recepción, barrera y consulta. F12.2 aporta custodia y planes. F12.3 aporta requisitos y evaluación. F12.4 aporta diario de trabajo. Los componentes transversales incluyen catálogo, pruebas privadas, contratos, esquema y memorias. Las carpetas de informes F12.1 a F12.4 suman 108 documentos. Las rutas siguientes provienen de git diff --name-status del candidato contra su padre.
+
+## Intervención exacta
+
+- M	CHANGELOG.md
+- M	apps/api/src/admin-catalog.ts
+- A	apps/api/src/market/assessment.ts
+- M	apps/api/src/market/catalog.ts
+- M	apps/api/src/market/connection.ts
+- A	apps/api/src/market/custody.ts
+- M	apps/api/src/market/decision.ts
+- M	apps/api/src/market/network.ts
+- A	apps/api/src/market/piece-plan.ts
+- A	apps/api/src/market/pieces.ts
+- M	apps/api/src/market/private-flow.ts
+- A	apps/api/src/market/replies.ts
+- M	apps/api/src/market/sales.ts
+- A	apps/api/src/market/sufficiency.ts
+- A	apps/api/src/market/work.ts
+- M	apps/api/test/private-flow.test.ts
+- M	docs/HANDOFF.md
+- M	docs/PROJECT_STATUS.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/arquitectura-recepcion.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/cambios-implementados.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/concurrencia-recuperacion.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/consulta-conversaciones.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/contratos-administrativos.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/correlacion-comercial.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/deduplicacion-mensajes.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/escenarios-negocio.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/estados-procesamiento.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/handoff-f12-2.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/handoff-f13.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/integracion-f11.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/inventario-componentes.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/matriz-contratos-mensajes.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/migraciones.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/modelo-mensajes-entrantes.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/pendientes.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/privacidad-custodia.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/procesamiento-durable.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/referencias-adjuntos.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/resultados-pruebas.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/resumen.md
+- A	docs/auditoria/f12-1-recepcion-respuestas-comprador/seguridad-aislamiento.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/acceso-administrativo-contenido.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/arquitectura-personalizaciones.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/cambios-implementados.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/cantidades-asignaciones.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/compatibilidad-criptografica.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/composicion-excepciones.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/concurrencia-integridad.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/contratos-administrativos.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/correcciones-versionado.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/custodia-disenos-adjuntos.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/custodia-versionada.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/escenarios-negocio.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/handoff-f12-3.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/handoff-ui-v15.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/importacion-instrucciones.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/instrucciones-compartidas.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/instrucciones-grupales.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/instrucciones-individuales.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/integracion-f11-f12-1.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/inventario-componentes.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/migraciones.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/modelo-instrucciones.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/pendientes.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/privacidad-auditoria.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/referencias-mensajes.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/resultados-pruebas.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/resumen.md
+- A	docs/auditoria/f12-2-instrucciones-personalizacion-piezas/seguridad-aislamiento.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/arquitectura-validacion.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/cambios-implementados.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/cobertura-cuantitativa.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/concurrencia-integridad.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/contratos-administrativos.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/escenarios-negocio.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/estados-suficiencia.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/handoff-f12-4.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/handoff-ui-v15.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/integracion-f11-f12.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/integridad-criptografica.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/inventario-componentes.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/migraciones.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/modelo-requisitos.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/motivos-validacion.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/pendientes.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/persistencia-auditoria.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/procedencia-correcciones.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/rendimiento-compras-grandes.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/resultados-pruebas.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/resumen.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/seguridad-aislamiento.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/suficiencia-instrucciones.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/validacion-disenos-adjuntos.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/validacion-por-linea.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/validacion-por-pedido.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/validacion-por-pieza.md
+- A	docs/auditoria/f12-3-validacion-cobertura-suficiencia/vigencia-obsolescencia.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/arquitectura-produccion.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/cambios-implementados.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/cancelaciones-suspensiones.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/cantidades-avance.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/concurrencia-idempotencia.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/contratos-administrativos.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/correcciones-posteriores.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/escenarios-negocio.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/estados-produccion.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/finalizacion-trabajo.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/handoff-f12-5.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/handoff-ui-v15.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/incidencias-reposiciones.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/integracion-f11-f12.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/inventario-componentes.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/liberacion-preparacion.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/migraciones.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/modelo-aprobaciones.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/modelo-ordenes-trabajo.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/operaciones-por-grupo.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/pendientes.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/privacidad-custodia.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/rendimiento-compras-grandes.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/resultados-pruebas.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/resumen.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/revision-administrativa-mensajes.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/seguimiento-por-pieza.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/seguridad-aislamiento.md
+- A	docs/auditoria/f12-4-aprobacion-preparacion-produccion/verificacion-calidad.md
+- M	packages/contracts/src/index.ts
+- A	packages/database/prisma/migrations/202612140002_inbound_replies/migration.sql
+- A	packages/database/prisma/migrations/202612140003_piece_revisions/migration.sql
+- A	packages/database/prisma/migrations/202612140004_piece_assessments/migration.sql
+- A	packages/database/prisma/migrations/202612140005_work_events/migration.sql
+- M	packages/database/prisma/schema.prisma
+- A	scripts/audit-f12.ps1
+- A	scripts/f12-bff.cjs
+- A	scripts/f12-visual.cjs
+- M	scripts/frontend-testing.ps1
+
+## Sin seguimiento conservado fuera del commit
+
+- docs/auditoria/f10-2a-1-checkpoint-frontend-comercial/evidencia/1366-dark.png
+- docs/auditoria/f10-2a-1-checkpoint-frontend-comercial/evidencia/1920-light.png
+- docs/auditoria/f10-2a-1-checkpoint-frontend-comercial/evidencia/320-dark.png
+- docs/auditoria/f10-2a-1-checkpoint-frontend-comercial/evidencia/390-light.png
+- docs/auditoria/f10-2a-1-checkpoint-frontend-comercial/evidencia/820-dark.png
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/bloqueos-integracion-comercial.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/checkpoint-git.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/handoff-f12.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/handoff-f13.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/interrupciones-recuperacion.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/inventario-docker.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/inventario-repositorio.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/pendientes.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/reconstruccion-limpia.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/regresion-bff.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/regresion-mensajeria.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/regresion-ui-v11-v14.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/resultados-pruebas.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/resumen.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/revision-seguridad.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/validacion-efectos-secundarios.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/validacion-lanzador-local.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/validacion-migraciones.md
+- docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion/validacion-visual-integral.md
+
+Se excluyen también por regla los intercambios ZIP, .local, archivos de entorno privados, compilaciones y dependencias. El árbol exacto completo puede enumerarse mediante git ls-tree -r --name-only d3c18bd565e439e7cba79c62f72be8f40cbef248.

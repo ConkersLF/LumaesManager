@@ -1,3 +1,4 @@
+import {witness} from './board-proof';
 import {work,workOps,reviewBinding,resolutionMap} from './work';
 import {randomUUID,createHash} from 'node:crypto';
 import type {PiecePlan} from '@lumaes/contracts';
@@ -152,7 +153,7 @@ export async function assess(tx:Tx,scope:string,tenant:string,actor:string,id:st
  }
  if(op==='assessmentSave'){
   check(expected===fingerprint,409);
-  if(!saved)saved=await tx.pieceAssessment.create({data:{...where,id:randomUUID(),actor,created:now,fingerprint,result},
+  if(!saved)saved=await tx.pieceAssessment.create({data:{...where,id:randomUUID(),actor,created:now,fingerprint,result:{...result,witness:witness(ring,fingerprint,resolutions)}},
    select:{id:true,created:true}});
  }
  const status=saved?summary.state:op==='assessmentCurrent'?

@@ -1,0 +1,6 @@
+# F12.6 · contrato bandeja personalizaciones
+
+personalizationBoard nombra una vista por orden independiente del diario de trabajo. POST /api/admin/catalog acepta BoardQuery y devuelve BoardResponse. Cada fila representa una venta observada de la generación activa, incluso sin plan, evaluación o trabajo. Se incluyen estándar y ambiguas para explicar cantidades. Las líneas activas muestran producto de catálogo si existe, publicación, variante, SKU, cantidad decimal en texto, clasificación, regla y versión del plan. observed es fecha de observación, status es comercial y paid comprueba pago aprobado y cobertura del importe.
+
+El servidor bloquea el ámbito de catálogo y las órdenes seleccionadas, clasifica con classifyCatalog y aplica workProjection. Usa las revisiones y la evaluación guardada más reciente. Contrasta revisión comercial, líneas, reglas, requisitos, avisos y resoluciones. Una firma interna vinculada a la custodia se guarda con las nuevas evaluaciones. La bandeja no descifra ni guarda evaluaciones. Una evidencia antigua sin firma o incompatible se trata conservadoramente como STALE. assessmentCurrent y workStatus son la referencia de detalle. Una evaluación histórica sin firma puede seguir sin firma al repetir el mismo guardado idempotente. La bandeja no certifica la integridad de cada cifrado ni concede permisos de trabajo.
+

@@ -1,0 +1,6 @@
+services:
+  api:
+    volumes:
+      - engraving:/run/engraving:ro
+volumes:
+  engraving: {}

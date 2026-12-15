@@ -23,7 +23,7 @@ type Slice={page?:number;size?:number};
 type Edit={expected:number;reason:string};
 type MessageFields={name:string;body:string;ceiling:number};
 export type LocalCatalogCommand=
- | WorkCommand | AssessmentCommand | PieceCommand | ReplyPageQuery
+ | BoardQuery | ReleaseQuery | WorkCommand | AssessmentCommand | PieceCommand | ReplyPageQuery
  | {op:'install'|'list'|'sendSummary'}
  | ({op:'catalogPage';search?:string;classification?:CatalogClass;configuration?:RuleStatus;
     sort?:'name'|'sku'|'item';direction?:'asc'|'desc'}&Slice)
@@ -114,3 +114,89 @@ export type WorkCommand=
   {action:'RELEASE'|'SUSPEND'|'FINISH'}|
   ({action:'REJECT'|'CORRECT';fields:(keyof PieceFields)[]}&Partial<WorkSelection>)|
   ({action:'PREPARE'|'START'|'ENGRAVE'|'INCIDENT'|'REPLACE'|'VERIFY'|'FAIL'}&WorkSelection)));
+
+export type BoardState='UNKNOWN'|'WAITING'|'PARTIAL'|'INCOMPLETE'|'REVIEW'|'READY'|'APPROVED'|'RELEASED'|
+ 'PREPARING'|'ENGRAVING'|'QUALITY'|'INCIDENT'|'SUSPENDED'|'COMPLETED'|'CANCELLED'|'STANDARD';
+export type ApprovalState='PENDING_APPROVAL'|'APPROVED'|'REJECTED'|'CORRECTION_REQUIRED'|'STALE'|'CANCELLED';
+export type WorkStage='UNRELEASED'|'RELEASED'|'SUSPENDED'|'CANCELLED'|'COMPLETED';
+export type UnitState='PENDING'|'PREPARED'|'IN_PROGRESS'|'ENGRAVED'|'QUALITY_APPROVED'|'INCIDENT'|'CANCELLED'|'SUSPENDED';
+export type AssessmentState='NOT_REQUIRED'|'UNASSESSED'|'UNASSIGNED'|'PARTIAL_COVERAGE'|'INCOMPLETE'|
+ 'FILE_PENDING'|'CONFLICT'|'MANUAL_REVIEW'|'SUFFICIENT'|'STALE'|'CANCELLED';
+export type BoardFilters={sale?:string;item?:string;sku?:string;status?:string;category?:BoardState;
+ approval?:ApprovalState;production?:UnitState;incident?:boolean;pendingMessage?:boolean;from?:string;to?:string};
+export type BoardQuery=Slice&{op:'personalizationBoard';filters?:BoardFilters;sort?:'asc'|'desc'};
+export type ReleaseQuery=Slice&({op:'workReleases';sale:string}|{op:'releaseUnits';sale:string;release:string;
+ line:string;from?:number;to?:number});
+export type BoardLine={line:string;item:string;variation:string|null;sku:string|null;quantity:string|null;
+ classification:CatalogClass;product:string|null;version:number|null;rule:string|null};
+export type BoardAmounts={eligible:number|null;assigned:number|null;complete:number|null;released:number;
+ verified:number;pending:number|null;incidents:number};
+export type BoardRow=BoardAmounts&{sale:string;observed:string;status:string;paid:boolean;lines:BoardLine[];
+ category:BoardState;approval:ApprovalState;stage:WorkStage;messages:number;pendingMessage:boolean;
+ assessment:AssessmentState;reasons:string[];coverage:number|null;sufficiency:number|null;
+ physical:Partial<Record<UnitState,number>>;effective:Record<UnitState,number>;inProduction:boolean};
+export type BoardTotals=BoardAmounts&{categories:Record<BoardState,number>;inProduction:number;
+ withIncident:number;withPendingMessage:number;approvedOrders:number;releasedOrders:number;reviewOrders:number;incompleteOrders:number};
+export type BoardResponse=LocalPage&{filters:BoardFilters;sort:'asc'|'desc';rows:BoardRow[];indicators:BoardTotals};
+export type AdminError=LocalCatalogError;
+export type WorkAction=Extract<WorkCommand,{op:'workApply'}>['action'];
+export type ReleaseLine={line:string;eligible:number;instructions:string|null;requirementVersion:number|null;notices:string[]};
+export type WorkMeta=LocalContract&{version:number;fingerprint:string;assessment:string|null;approval:ApprovalState;
+ decision:string|null;release:string|null;stage:WorkStage;synthetic:true};
+export type UnitDetail={piece:number;state:UnitState;effective:UnitState;attempt:number;incidents:number};
+export type ReleaseInfo={id:string;version:number;created:string;approval:string;assessment:string;
+ revision:string;current:boolean;latest:boolean;lines:ReleaseLine[];stops:WorkReason[];reasons:string[]};
+export type ReleaseUnitsResponse=WorkMeta&LocalPage&{selected:ReleaseInfo;readOnly:true;from:number;to:number;
+ physical:Partial<Record<UnitState,number>>;rows:(UnitDetail&{last:WorkAction;lastAt:string;verified:boolean})[]};
+export type AssessmentCounts={eligible:number;assigned:number;unassigned:number;complete:number;incomplete:number;
+ conflicts:number;review:number;files:number;coverage:number|null;sufficiency:number|null;state:AssessmentState;reasons:string[]};
+export type AssessmentSummary=AssessmentCounts&{sale:string;revision:string;status:string;acquired:string|null;unresolvedLines:number};
+export type AssessmentLine=AssessmentCounts&{line:string;item:string;variation:string|null;active:boolean;quantity:string|null;
+ classification:CatalogClass;rule:string|null;ruleVersion:number|null;requirements:{alternatives:string[][];exclusions:string[][]}|null;
+ requirementVersion:number|null;evaluation:string|null;instructions:string|null;version:number|null;notices:string[]};
+export type PieceInfo={id:string;scope:string;sale:string;line:string;revision:string;item:string;variation:string|null;quantity:number;
+ evaluation:string;rule:string;ruleVersion:number;version:number;previous:number|null;assigned:number;pending:number;
+ actor:string;created:string;stale:boolean;state:'DRAFT'|'PARTIAL'|'RECORDED'|'STALE'|'SUPERSEDED'};
+type Access<T>=LocalContract&{requiresReview:true}&({outcome:'OK'}&T|{outcome:'DAMAGED'|'UNAVAILABLE'});
+type MessageMeta={reply:string;observed:string;origin:string};
+type PageOf<T>=LocalPage&{rows:T[]};
+type CheckResult=PageOf<AssessmentLine>&{approved:false;production:false;summary:AssessmentSummary;status:AssessmentState;fingerprint:string;saved:{id:string;created:string}|null};
+export type WorkDetails={revision:string;binding?:string;line?:string;ranges?:[number,number][];count?:number;lines?:ReleaseLine[];release?:string;
+ approval?:string;priorRelease?:string|null;notice?:string;reply?:string;instructions?:string|null;human?:boolean;restart?:boolean;
+ fields?:string[];before?:{from:number;to:number;state:UnitState;attempt:number}[]};
+export type PersonalizationResponses={
+ personalizationBoard:BoardResponse;
+ replyPage:ReplyPage;replyContent:Access<MessageMeta&{text:string}>;
+ replyFiles:Access<MessageMeta&{files:{id:string;name:string|null;size:string|null;declared:string|null;verified:null;digest:null;state:'UNVERIFIED'|'BLOCKED'}[]}>;
+ pieceList:Access<{rows:PieceInfo[]}>;pieceHistory:Access<{rows:PieceInfo[]}>;
+ pieceRead:Access<PieceInfo&{plan:PiecePlan;reason:string;notices:string[];effective?:{piece:number;fields:PieceFields;origin:Record<string,string>;replaced:string[]}}>;
+ piecePreview:Access<{plan:PiecePlan;duplicates:number[];assigned:number;pending:number;confirm:string}>;
+ pieceSave:Access<PieceInfo>;pieceRequirements:LocalContract&{id:string;rule:string;version:number};
+ assessmentPreview:CheckResult;assessmentCurrent:CheckResult;assessmentSave:CheckResult;
+ assessmentHistory:PageOf<{id:string;actor:string;created:string;current:boolean;state:AssessmentState;summary:AssessmentSummary}>;
+ assessmentUnits:PageOf<{piece:number;complete:boolean;reasons:string[];origin:Record<string,string>;replaced:string[];reference?:string}>&{fingerprint:string};
+ workStatus:WorkMeta&PageOf<ReleaseLine>&{summary:AssessmentSummary;approved:number;released:number;states:Record<UnitState,number>;
+  attempts:number;additionalAttempts:number;incidents:number;completed:boolean;canWork:boolean};
+ workUnits:WorkMeta&PageOf<UnitDetail>;workReleases:WorkMeta&PageOf<ReleaseInfo>;releaseUnits:ReleaseUnitsResponse;
+ workHistory:WorkMeta&PageOf<{id:string;actor:string;action:WorkAction;reason:WorkReason;version:number;created:string;details:WorkDetails;assessment:string|null;fingerprint:string}>;
+ workMessages:WorkMeta&PageOf<{notice:string;state:ReplyState;accessible:boolean;resolution:WorkReason|null;version:number|null}>;
+ workApply:LocalContract&{synthetic:true;id:string;version:number;action:WorkAction;replay:boolean};
+};
+
+// Resolve the operator's civil date with the installed IANA rules, including historical DST.
+export function mexicoMidnight(day:string):string{
+ const target=Date.parse(day+'T00:00:00.000Z');
+ if(!Number.isFinite(target)||new Date(target).toISOString().slice(0,10)!==day)throw new RangeError('date');
+ const fmt=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',year:'numeric',month:'2-digit',
+  day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ let t=target;
+ for(let i=0;i<3;i++){
+  const p=Object.fromEntries(fmt.formatToParts(t).map(x=>[x.type,x.value]));
+  const local=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);
+  if(local===target)return new Date(t).toISOString();
+  t+=target-local;
+ }
+ throw new RangeError('midnight');
+}
+export type PersonalizationRequest=ReplyPageQuery|PieceCommand|AssessmentCommand|WorkCommand|BoardQuery|ReleaseQuery;
+export type PersonalizationResult<T extends PersonalizationRequest>=PersonalizationResponses[T['op']];

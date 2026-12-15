@@ -1,5 +1,5 @@
 param([ValidateSet('init','build','compile','database','migrations','services','types','lint','suite','recent','closeedge','basefixture','loginwindow','start','seed','test','check','stop','cut','resume','outage','browser','edge','monitor','scenarios','status')]$Action='status',
- [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit,[ValidateRange(119,239)][int]$AuditBlock=119)
+ [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit,[ValidateRange(119,239)][int]$AuditBlock=119,[switch]$Pieces)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $project=if($Regression){'lumareg102'}else{'lumaui102'}
@@ -19,6 +19,7 @@ if($Audit){
  $overlay='infrastructure/docker/compose.audit.yaml'
  if($AuditBlock -ne 119){$overlay="$base/audit.yaml"}
  $opts+=@('-f',$overlay)
+ if($Pieces){$opts+=@('-f','infrastructure/docker/compose.pieces.yaml')}
 }
 function Invoke-FrontendCompose {docker compose @opts @args;if($LASTEXITCODE){throw "Compose $($args[0])"}}
 function Assert-Command {if($LASTEXITCODE){throw 'Docker'}}
@@ -67,7 +68,7 @@ if($Audit){
    if($wd.Replace('/','\') -ne $root){throw 'audit owner'}
   }
  }
- foreach($resource in 'testpg','testredis'){
+ foreach($resource in 'testpg','testredis','engraving'){
   if(docker volume ls -q --filter "name=^${project}_${resource}$"){
    if((docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "${project}_$resource") -ne $project){throw 'audit volume'}
   }
@@ -85,6 +86,7 @@ foreach($entry in $cfg.services.psobject.Properties){
  if($s.ports -or (($s.networks.psobject.Properties.Name|Sort-Object) -join ',') -ne $expected){throw "ports or networks $($entry.Name)"}
  foreach($v in $s.volumes){
  if($v.type -eq 'bind'){if(!$v.read_only -or !$v.source.StartsWith($root)){throw 'mount'}}
+ elseif($Pieces -and $Audit -and $entry.Name -eq 'api' -and $v.source -eq 'engraving' -and $v.read_only -and $v.target -eq '/run/engraving' -and $cfg.volumes.engraving.name -eq "${project}_engraving"){continue}
  elseif($v.source -notin 'testpg','testredis' -or $cfg.volumes.($v.source).name -ne "${project}_$($v.source)"){throw 'volume'}
  }
 }

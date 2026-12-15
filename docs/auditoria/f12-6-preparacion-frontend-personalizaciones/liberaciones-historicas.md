@@ -1,0 +1,6 @@
+# F12.6 · liberaciones historicas
+
+workReleases devuelve ReleaseInfo en orden descendente. Cada entrada identifica versión del evento, fecha, aprobación, evaluación, revisión comercial y lines con instructions (id de revisión), requirementVersion y notices. latest identifica la última, current identifica la liberación que sigue vinculada a la autorización. Consultar canWork además de current, pues un trabajo completado puede seguir vigente pero cerrado. stops recoge motivos explícitos de suspensión, rechazo o corrección antes de la siguiente liberación. reasons distingue SUPERSEDED de pérdida de vigencia actual. No inventar un motivo de suspensión pasada cuando no hubo un evento explícito.
+
+releaseUnits exige sale, release y line de la misma liberación. from y to son ordinales inclusivos. Los dos se omiten para toda la línea. physical resume el intervalo, total es su longitud, rows pagina ordinal, attempt, incidents, state, effective, verified, last y lastAt. last es la última acción por lote que alcanzó esa pieza o RELEASE. Consultar workHistory para eventos generales. El servidor reproduce sólo transiciones de la liberación seleccionada. Se responde readOnly=true. workApply no admite release como selector. Nunca usar la huella de una vista histórica para autorizar operaciones.
+

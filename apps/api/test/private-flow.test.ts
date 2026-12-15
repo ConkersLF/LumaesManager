@@ -1,3 +1,6 @@
+import {mexicoMidnight} from '@lumaes/contracts';
+import type {PersonalizationResponses} from '@lumaes/contracts';
+import {createRequire} from 'node:module';
 import {Queue} from 'bullmq';
 import {ReplyFlow} from '../src/market/replies';
 import {Sales} from '../src/market/sales';
@@ -1412,6 +1415,64 @@ it('F125 historial fragmentado',async()=>{
  console.log('F125 fragment',performance.now()-t,Buffer.byteLength(JSON.stringify(s)));
  expect(s.states).toMatchObject({PENDING:50,PREPARED:50});
 },30000);
+const boardOp='personalizationBoard';
+const counters=()=>Promise.all([db.buyerReply.count(),db.replySource.count(),db.pieceRevision.count(),db.pieceAssessment.count(),
+ db.workEvent.count(),db.decisionRecord.count(),db.sendIntent.count(),db.sendKey.count(),db.sendAudit.count(),fake.calls.length]);
+it('F126 fragmentación, custodia y lectura sin efectos',async()=>{
+ const before=await counters(),sale='98006';
+ const query={op:boardOp,filters:{sale}};
+ expect(await edit(query)).toMatchObject({total:1,indicators:{eligible:100,released:100},rows:[{stage:'RELEASED',effective:{PENDING:50,PREPARED:50}}]});
+ expect(await edit(query,{...ring,keys:new Map()})).toMatchObject({rows:[{stage:'SUSPENDED'}]});
+ const releases=await edit({op:'workReleases',sale}) as PersonalizationResponses['workReleases'];
+ const {id:release,lines}=releases.rows[0];
+ const detail={op:'releaseUnits',sale,release,line:lines[0].line,from:3,to:4};
+ expect(await edit(detail)).toMatchObject({readOnly:true,total:2,rows:[{piece:3,last:'PREPARE'},{piece:4,last:'RELEASE'}]});
+ await expect(edit({...detail,sale:'98002'})).rejects.toMatchObject({status:404});
+ expect(await counters()).toEqual(before);
+});
+it('F126 selección histórica e invalidación',async()=>{
+ const sale='98002',list=await edit({op:'workReleases',sale}) as PersonalizationResponses['workReleases'];
+ expect(list.total).toBe(2);
+ const old=list.rows[1];
+ expect(await edit({op:'releaseUnits',sale,release:old.id,line:old.lines[0].line})).toMatchObject({
+  readOnly:true,selected:{current:false},rows:[{verified:true,effective:'SUSPENDED'}]});
+});
+it('F126 límites civiles y horario histórico',()=>{
+ expect(mexicoMidnight('2026-07-01')).toBe('2026-07-01T06:00:00.000Z');
+ expect(mexicoMidnight('2021-07-01')).toBe('2021-07-01T05:00:00.000Z');
+ expect(()=>mexicoMidnight('2026-02-29')).toThrow();
+});
+it('F126 filtros estrictos',async()=>{
+ for(const filters of [{buyer:'x'},{from:'2026-02-30T00:00:00.000Z'},{status:1},{to:'x'},{incident:1}])
+  await expect(edit({op:boardOp,filters})).rejects.toMatchObject({status:400});
+});
+it('F126 mediciones SQL sobre conjuntos crecientes',async()=>{
+ const req=createRequire(join(process.cwd(),'packages/database/package.json'));
+ const {PrismaClient}=req('@prisma/client'),{PrismaPg}=req('@prisma/adapter-pg');
+ const client=new PrismaClient({adapter:new PrismaPg({connectionString:databaseUrl()}),log:[{level:'query',emit:'event'}]});
+ let sql=0,aggregate=0;
+ client.$on('query',()=>sql++);
+ const from=new Date().toISOString();
+ try{
+  const j=await releasedJob('990000',20);
+  for(let n=1;n<=20;n+=2)await perform(j,'PREPARE',selection(j,n,n));
+  for(let i=2;i<=1000;i++){
+   await project(sale(String(990000+i),[line(i%3?1:2)]));
+   if(![50,100,500,1000].includes(i))continue;
+   const filters={from,status:'paid'},before=await counters();
+   for(const page of [1,Math.ceil(i/50)]){
+    const start=performance.now();sql=0;
+    const r=await catalog(client,context,digest,{op:boardOp,filters,size:50,page},ring,v=>aggregate=v) as PersonalizationResponses['personalizationBoard'];
+    console.log('F126 metrics',i,page,sql,(performance.now()-start).toFixed(2),aggregate.toFixed(3),Buffer.byteLength(JSON.stringify(r)),process.memoryUsage().rss);
+    expect(r.total).toBe(i);expect(r.rows).toHaveLength(50);expect(sql).toBeLessThan(30);
+    expect(r.indicators.inProduction).toBe(1);
+   }
+   expect(await counters()).toEqual(before);
+  }
+ }finally{await client.$disconnect()}
+},240000);
+
+
 it('Q cambio de generación y revocación',async()=>{
   const id=await prepared('50'),t=await ticket(id),old=flow;
   const oldScope=scope;
@@ -1432,6 +1493,7 @@ it('Q cambio de generación y revocación',async()=>{
   await db.adminSession.update({where:{digest},data:{revokedAt:new Date()}});
   await expect(edit({op:'pieceList',sale:'9219'})).rejects.toMatchObject({status:401});
   await expect(run({op:'replyPage'})).rejects.toMatchObject({status:401});
+  await expect(edit({op:boardOp})).rejects.toMatchObject({status:401});
   await expect(run({op:'sendSummary'})).rejects.toMatchObject({status:401});
   await expect(flow.dispatch(q)).rejects.toThrow();
   expect((await state(held)).state).toBe('PREPARED');

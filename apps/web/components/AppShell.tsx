@@ -2,18 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  buildAppShellNavigation,
+  isNavHrefActive,
+  type AppShellNavIcon,
+} from '../lib/navigation';
 
-interface NavItem {
-  href: string;
-  label: string;
-  shortLabel: string;
-  group: 'operation' | 'administration' | 'system';
-  icon: 'home' | 'orders' | 'products' | 'integration' | 'lab';
-  matchPrefix?: boolean;
-}
-
-function SidebarIcon({ icon }: { icon: NavItem['icon'] }) {
+function SidebarIcon({ icon }: { icon: AppShellNavIcon }) {
   const common = {
     className: 'h-[17px] w-[17px] shrink-0',
     viewBox: '0 0 24 24',
@@ -37,6 +33,14 @@ function SidebarIcon({ icon }: { icon: NavItem['icon'] }) {
       <svg {...common}>
         <rect x="4" y="4" width="16" height="16" rx="2" />
         <path d="M8 9h8M8 13h8M8 17h5" />
+      </svg>
+    );
+  }
+  if (icon === 'personalizations') {
+    return (
+      <svg {...common}>
+        <path d="M12 20h9" />
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
       </svg>
     );
   }
@@ -104,11 +108,21 @@ export function AppShell({
   appEnv: string;
   labEnabled: boolean;
   mlIntegrationEnabled?: boolean;
-  variant?: 'default' | 'orders' | 'dashboard' | 'products' | 'lab' | 'integration';
+  variant?:
+    | 'default'
+    | 'orders'
+    | 'dashboard'
+    | 'products'
+    | 'lab'
+    | 'integration'
+    | 'personalizations';
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const [theme, setTheme] = useState<'auto' | 'light' | 'dark'>('auto');
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const moreFirstLinkRef = useRef<HTMLAnchorElement | null>(null);
 
   useEffect(() => {
     const saved = window.localStorage.getItem('lumaes-theme');
@@ -118,6 +132,24 @@ export function AppShell({
     }
   }, []);
 
+  useEffect(() => {
+    setMobileMoreOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMoreOpen) return;
+    moreFirstLinkRef.current?.focus();
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMobileMoreOpen(false);
+        moreButtonRef.current?.focus();
+      }
+    }
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [mobileMoreOpen]);
+
   function cycleTheme() {
     const next = theme === 'auto' ? 'dark' : theme === 'dark' ? 'light' : 'auto';
     setTheme(next);
@@ -125,72 +157,140 @@ export function AppShell({
     window.localStorage.setItem('lumaes-theme', next);
   }
 
-  const navItems: NavItem[] = [
-    {
-      href: '/',
-      label: 'Estado del sistema',
-      shortLabel: 'Salud',
-      group: 'operation',
-      icon: 'home',
-    },
-  ];
-  if (labEnabled) {
-    navItems.push(
-      {
-        href: '/pedidos',
-        label: 'Pedidos pendientes',
-        shortLabel: 'Pedidos',
-        group: 'operation',
-        icon: 'orders',
-        matchPrefix: true,
-      },
-      {
-        href: '/productos',
-        label: 'Productos y reglas',
-        shortLabel: 'Productos',
-        group: 'administration',
-        icon: 'products',
-        matchPrefix: true,
-      },
-      ...(mlIntegrationEnabled
-        ? [
-            {
-              href: '/integracion/mercadolibre',
-              label: 'Integración Mercado Libre',
-              shortLabel: 'Integración',
-              group: 'system' as const,
-              icon: 'integration' as const,
-              matchPrefix: true,
-            },
-          ]
-        : []),
-      {
-        href: '/laboratorio',
-        label: 'Laboratorio',
-        shortLabel: 'Lab',
-        group: 'system',
-        icon: 'lab',
-        matchPrefix: true,
-      },
-    );
-  }
-
-  function isActive(item: NavItem): boolean {
-    if (item.matchPrefix) {
-      return pathname === item.href || pathname.startsWith(`${item.href}/`);
-    }
-    return pathname === item.href;
-  }
+  const { allItems: navItems, mobilePrimaryItems, mobileOverflowItems } = buildAppShellNavigation(
+    labEnabled,
+    mlIntegrationEnabled,
+  );
+  const hasOverflowActive = mobileOverflowItems.some((item) => isNavHrefActive(pathname, item));
 
   const themeLabel =
     theme === 'auto' ? 'Tema: sistema' : theme === 'dark' ? 'Tema: oscuro' : 'Tema: claro';
+
+  const mobileNavSection = (
+    <>
+      {mobileMoreOpen && mobileOverflowItems.length > 0 ? (
+        <div
+          className="fixed inset-0 z-40 bg-black/35 md:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setMobileMoreOpen(false);
+              moreButtonRef.current?.focus();
+            }
+          }}
+        >
+          <div
+            id="mobile-more-nav"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Más módulos del sistema"
+            className="fixed inset-x-3 bottom-[68px] z-50 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-xl"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-[var(--text-secondary)]">
+                Sistema y herramientas
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMoreOpen(false);
+                  moreButtonRef.current?.focus();
+                }}
+                className="inline-flex min-h-[34px] items-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 text-xs font-semibold text-[var(--text-primary)]"
+              >
+                Cerrar
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {mobileOverflowItems.map((item, idx) => {
+                const active = isNavHrefActive(pathname, item);
+                return (
+                  <Link
+                    key={item.href}
+                    ref={idx === 0 ? moreFirstLinkRef : undefined}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setMobileMoreOpen(false)}
+                    className={`flex min-h-[44px] items-center gap-2.5 rounded-[7px] px-3 py-2 text-sm font-semibold transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
+                        : 'bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                    }`}
+                  >
+                    <SidebarIcon icon={item.icon} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <nav
+        aria-label="Navegación móvil"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"
+      >
+        {mobilePrimaryItems.map((item) => {
+          const active = isNavHrefActive(pathname, item);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-label={item.label}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold sm:flex-row sm:gap-1.5 sm:text-xs ${
+                active
+                  ? 'border-t-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]'
+                  : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              <SidebarIcon icon={item.icon} />
+              <span className="max-w-full truncate">{item.shortLabel}</span>
+            </Link>
+          );
+        })}
+
+        {mobileOverflowItems.length > 0 ? (
+          <button
+            ref={moreButtonRef}
+            type="button"
+            aria-expanded={mobileMoreOpen}
+            aria-controls="mobile-more-nav"
+            aria-haspopup="dialog"
+            onClick={() => setMobileMoreOpen((prev) => !prev)}
+            className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold sm:flex-row sm:gap-1.5 sm:text-xs ${
+              mobileMoreOpen || hasOverflowActive
+                ? 'border-t-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]'
+                : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <svg
+              className="h-[17px] w-[17px] shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+              <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+              <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+            </svg>
+            <span className="max-w-full truncate">Más</span>
+          </button>
+        ) : null}
+      </nav>
+    </>
+  );
 
   if (
     variant === 'orders' ||
     variant === 'dashboard' ||
     variant === 'products' ||
     variant === 'lab' ||
-    variant === 'integration'
+    variant === 'integration' ||
+    variant === 'personalizations'
   ) {
     const operationItems = navItems.filter((item) => item.group === 'operation');
     const adminItems = navItems.filter((item) => item.group === 'administration');
@@ -230,7 +330,7 @@ export function AppShell({
                   </p>
                   <div className="space-y-1">
                     {operationItems.map((item) => {
-                      const active = isActive(item);
+                      const active = isNavHrefActive(pathname, item);
                       return (
                         <Link
                           key={item.href}
@@ -257,7 +357,7 @@ export function AppShell({
                     </p>
                     <div className="space-y-1">
                       {adminItems.map((item) => {
-                        const active = isActive(item);
+                        const active = isNavHrefActive(pathname, item);
                         return (
                           <Link
                             key={item.href}
@@ -285,7 +385,7 @@ export function AppShell({
                     </p>
                     <div className="space-y-1">
                       {systemItems.map((item) => {
-                        const active = isActive(item);
+                        const active = isNavHrefActive(pathname, item);
                         return (
                           <Link
                             key={item.href}
@@ -354,32 +454,7 @@ export function AppShell({
           </main>
         </div>
 
-        <nav
-          aria-label="Navegación móvil"
-          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"
-        >
-          {navItems.map((item) => {
-            const active = isActive(item);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-label={item.icon === 'integration' ? item.label : undefined}
-                aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 font-semibold sm:flex-row sm:gap-1.5 sm:text-xs ${
-                  navItems.length >= 5 ? 'text-[10px]' : 'text-[11px]'
-                } ${
-                  active
-                    ? 'border-t-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                <SidebarIcon icon={item.icon} />
-                <span className="max-w-full truncate">{item.shortLabel}</span>
-              </Link>
-            );
-          })}
-        </nav>
+        {mobileNavSection}
       </div>
     );
   }
@@ -432,7 +507,7 @@ export function AppShell({
 
             <nav className="space-y-1.5">
               {navItems.map((item) => {
-                const active = isActive(item);
+                const active = isNavHrefActive(pathname, item);
                 return (
                   <Link
                     key={item.href}
@@ -482,28 +557,7 @@ export function AppShell({
         </main>
       </div>
 
-      <nav
-        aria-label="Navegación móvil"
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"
-      >
-        {navItems.map((item) => {
-          const active = isActive(item);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[52px] min-w-0 flex-1 items-center justify-center px-1 text-[11px] font-semibold sm:px-2 sm:text-xs ${
-                active
-                  ? 'border-t-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-soft-ink)]'
-                  : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              <span className="max-w-full truncate">{item.shortLabel}</span>
-            </Link>
-          );
-        })}
-      </nav>
+      {mobileNavSection}
     </div>
   );
 }

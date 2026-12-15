@@ -18,7 +18,8 @@ export type CatalogCommandOpKind =
   | 'templateWrite'
   | 'templatePreview'
   | 'personalizationRead'
-  | 'automationsRead';
+  | 'automationsRead'
+  | 'boardRead';
 export type EngravingDesign = 'name' | 'text' | 'logo' | 'design';
 export type CatalogSortField = 'item' | 'sku' | 'name';
 export type CatalogSortDirection = 'asc' | 'desc';
@@ -517,7 +518,9 @@ export function classifyCatalogHttpError(
             ? 'La venta o registro de personalización no existe o no es accesible en el ámbito autorizado (404).'
             : op === 'automationsRead'
               ? 'La intención o referencia de automatización no existe o no es accesible en el ámbito autorizado (404).'
-              : 'Referencia de producto o regla no encontrada en el ámbito autorizado (404).',
+              : op === 'boardRead'
+                ? 'La venta o referencia de personalización consultada no existe o no es accesible en el ámbito autorizado (404).'
+                : 'Referencia de producto o regla no encontrada en el ámbito autorizado (404).',
       securityBarrier: false,
       needsLogin: false,
       isConflict: false,
@@ -547,7 +550,9 @@ export function classifyCatalogHttpError(
                 ? 'al consultar personalización e historial'
                 : op === 'automationsRead'
                   ? 'al consultar las automatizaciones'
-                  : 'al consultar el catálogo';
+                  : op === 'boardRead'
+                    ? 'al consultar la bandeja de personalizaciones'
+                    : 'al consultar el catálogo';
     return {
       kind: 'parameters',
       statusCode: 400,
@@ -571,7 +576,9 @@ export function classifyCatalogHttpError(
               ? 'La consulta de personalización e historial no está disponible temporalmente (503). No equivale a una venta sin evaluación.'
               : op === 'automationsRead'
                 ? 'El monitoreo de automatizaciones no está disponible temporalmente (503). No equivale a ausencia de intenciones ni de revisiones.'
-                : 'El catálogo administrativo no está disponible temporalmente (503). No equivale a catálogo vacío.',
+                : op === 'boardRead'
+                  ? 'La bandeja de personalizaciones no está disponible temporalmente (503). No equivale a ausencia de órdenes ni de incidencias.'
+                  : 'El catálogo administrativo no está disponible temporalmente (503). No equivale a catálogo vacío.',
     securityBarrier: false,
     needsLogin: false,
     isConflict: false,

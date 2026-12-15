@@ -1,0 +1,8 @@
+# F12.6 · contrato editor instrucciones
+
+En la venta, abrir pieceList y assessmentPreview. Seleccionar line UUID y leer pieceRead con version si se consulta una revisión. Para editar volver siempre a la última y conservar plan completo, notices y version. Usar el campo effective sólo para mostrar el ordinal solicitado. composePiece aplica common, grupo inclusivo y unidad, en ese orden. origin identifica el nivel ganador y replaced las claves sustituidas. Mostrar rangos originales del plan. No volver a componer campos en React.
+
+Al guardar, pedir evaluate con request UUID nuevo y orders:[sale]. Usar ese request como evaluation, nunca el id interno mostrado en PieceInfo. Comprobar la línea activa y la regla. Enviar todo el plan con reason de 1 a 200 caracteres, expected 0 o última versión y hasta 10 notices únicos correlacionados. Los campos son cadenas no vacías sin controles, hasta 256 caracteres según longitud JS. Grupos crecientes sin superposición, ordinales únicos de 1 a cantidad (máximo 10000). Los campos permitidos dependen de la regla. file debe referir a una fuente vinculada. pieceHistory pagina de 20 en 20 con before exclusivo. Una nueva revisión sustituye el plan completo.
+
+pieceRequirements modifica una regla compartida, nunca sólo la venta. Confirmar explícitamente ese alcance. expected es requirementVersion o 0. alternatives contiene entre 1 y 4 grupos de 1 a 8 campos distintos. exclusions admite hasta 12 pares. assessmentPreview informa requirements, requirementVersion, asignadas y completas. assessmentUnits acepta all, incomplete, complete o files. Mostrar reasons sin derivar suficiencia del porcentaje asignado.
+

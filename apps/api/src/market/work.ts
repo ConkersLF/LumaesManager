@@ -2,12 +2,12 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {Database} from '../inbox';
 import {within,type Input} from './piece-plan';
 
-export const workOps=['workApply','workStatus','workHistory','workMessages','workUnits'];
+export const workOps=['workReleases','releaseUnits','workApply','workStatus','workHistory','workMessages','workUnits'];
 type Tx=Pick<Database,'workEvent'>;
 type Entry=Awaited<ReturnType<Tx['workEvent']['findMany']>>[number];
 type Line={line:string;eligible:number;instructions:string|null;requirementVersion:number|null;notices:string[]};
 type Review={notice:string;reply:string|null;state:string;orders:string[]};
-type Snapshot={lines:Line[];summary:{sale:string;state:string;status:string;revision:string;eligible:number};evidence:Review[]};
+type Snapshot={lines:Line[];summary:{reasons:string[];sale:string;state:string;status:string;revision:string;eligible:number};evidence:Review[]};
 type Range=[number,number];
 type Details={line?:string;ranges?:Range[];notice?:string;lines?:Line[];binding?:string;restart?:boolean};
 type Unit={state:string;attempt:number;incidents:number};
@@ -57,13 +57,9 @@ function project(events:Entry[],fail:(n:number)=>never){
  }
  return {decision,release,control,lines,units};
 }
-export async function work(tx:Tx,scope:string,sale:string,actor:string,input:Input,snapshot:Snapshot,
- fingerprint:string,assessment:string|null,events:Entry[],binding:string,accessible:Set<string>,paid:boolean,fail:(n:number)=>never){
- const {op,action,reason,line,ranges,count,expected,request,page=1,size=20,notice,human,restart,fields}=input;
- function check(ok:unknown,n=400):asserts ok{if(!ok)fail(n)}
- function keys(...extra:string[]){check(Object.keys(input).every(k=>['op','sale',...extra].includes(k)))}
+export function workProjection(events:Entry[],fail:(n:number)=>never,summary:{status:string;state:string;eligible:number},assessment:string|null,fingerprint:string,paid:boolean){
  const {decision,release,control,lines,units}=project(events,fail);
- const summary=snapshot.summary,version=events.at(-1)?.version??0;
+ const version=events.at(-1)?.version??0;
  const cancelled=summary.status==='cancelled';
  const valid=!!assessment&&summary.state==='SUFFICIENT'&&paid&&summary.eligible>0;
  const approved=valid&&decision?.action==='APPROVE'&&decision.fingerprint===fingerprint&&decision.assessment===assessment;
@@ -78,14 +74,58 @@ export async function work(tx:Tx,scope:string,sale:string,actor:string,input:Inp
  for(const group of units.values())for(const u of group){
   total++;attempts+=u.attempt;incidents+=u.incidents;states[effective(u)]++;
  }
+ return {valid,decision,release,control,lines,units,version,cancelled,approved,released,finished,approval,stage,states,attempts,incidents,total,effective} as const;
+}
+export async function work(tx:Tx,scope:string,sale:string,actor:string,input:Input,snapshot:Snapshot,
+ fingerprint:string,assessment:string|null,events:Entry[],binding:string,accessible:Set<string>,paid:boolean,fail:(n:number)=>never){
+ const {op,action,reason,line,ranges,count,expected,request,page=1,size=20,notice,human,restart,fields}=input;
+ function check(ok:unknown,n=400):asserts ok{if(!ok)fail(n)}
+ function keys(...extra:string[]){check(Object.keys(input).every(k=>['op','sale',...extra].includes(k)))}
+ const summary=snapshot.summary;
+ const {valid,decision,release,control,lines,units,version,cancelled,approved,released,finished,approval,stage,states,attempts,incidents,total,effective}=workProjection(events,fail,summary,assessment,fingerprint,paid);
  const authorized=snapshot.lines.filter(x=>x.eligible).map(({line,eligible,instructions,requirementVersion,notices})=>
   ({line,eligible,instructions,requirementVersion,notices}));
  const meta={...flags,version,fingerprint,assessment,approval,decision:decision?.id??null,release:release?.id??null,stage};
  if(op!=='workApply'){
-  keys('page','size',...(op==='workUnits'?['line']:op==='workHistory'?['action']:[]));
+  keys('page','size',...(op==='releaseUnits'?['release','line','from','to']:op==='workUnits'?['line']:op==='workHistory'?['action']:[]));
   check(within(page,1000000)&&within(size,50));
   const skip=(page-1)*size,end=skip+size;
-  function slice<T>(rows:T[]){return {...meta,page,size,total:rows.length,rows:rows.slice(skip,end)}}
+  function slice<T>(rows:T[],total?:number){return {...meta,page,size,total:total??rows.length,rows:total===undefined?rows.slice(skip,end):rows}}
+  if(op==='workReleases'||op==='releaseUnits'){
+   const journal=events.filter(e=>e.action==='RELEASE');
+   function info(e:Entry){
+    const next=journal.find(x=>x.version>e.version);
+    const span=events.filter(x=>x.version>e.version&&(!next||x.version<next.version));
+    const current=e.id===release?.id&&released;
+    const d=e.details as Details&{approval:string;revision:string};
+    return {id:e.id,version:e.version,created:e.created,approval:d.approval,assessment:e.assessment,revision:d.revision,
+     lines:d.lines,latest:e.id===release?.id,current,stops:span.filter(x=>['SUSPEND','REJECT','CORRECT'].includes(x.action)).map(x=>x.reason),
+     reasons:next?['SUPERSEDED']:current?[]:[stage,...snapshot.summary.reasons]};
+   }
+   if(op==='workReleases')return slice([...journal].reverse().slice(skip,end).map(info),journal.length);
+   check(uuid(input.release)&&uuid(line));
+   const chosen=journal.find(x=>x.id===input.release);
+   check(chosen,404);
+   const selected=info(chosen);
+   const span=events.filter(e=>e.id===chosen.id||(e.version>chosen.version&&(e.details as {release?:string}).release===chosen.id));
+   const group=(selected.latest?units:project(span,fail).units).get(line);
+   check(group,404);
+   const {from=1,to=group.length}=input;
+   check(within(from,group.length)&&within(to,group.length)&&from<=to);
+   const physical:Record<string,number>={};
+   for(let i=from-1;i<to;i++)physical[group[i].state]=(physical[group[i].state]??0)+1;
+   const rows=group.slice(from-1+skip,Math.min(to,from-1+end)).map((u,i)=>{
+    const piece=from+skip+i;
+    const last=[...span].reverse().find(e=>{
+     const d=e.details as Details;
+     return d.line===line&&d.ranges?.some(([a,b])=>a<=piece&&piece<=b);
+    })??chosen;
+    return {...u,piece,effective:selected.current?u.state:cancelled?'CANCELLED':'SUSPENDED',
+     last:last.action,lastAt:last.created,verified:u.state==='QUALITY_APPROVED'};
+   });
+   return {...meta,readOnly:true,selected,physical,from,to,page,size,total:to-from+1,rows};
+  }
+
   if(op==='workHistory'){
    check(action===undefined||typeof action==='string');
    return slice(events.filter(e=>!action||e.action===action).reverse().map(({id,actor,action,reason,version,created,details,assessment,fingerprint})=>

@@ -1,0 +1,5 @@
+# F11.5.1 · regresion mensajeria
+
+F11.2 P resolvió 200 llamadas en 100 decisiones únicas. F11.3 V ejecutó 100 compras, 100 trabajos BullMQ y 200 consumidores competidores. Los tickets se extraen del broker antes de la competencia directa. El conjunto de identidades registrado por el proveedor HTTPS coincidió con las 100 intenciones. Cien confirmaciones, cero duplicados, reintentos, errores e incertidumbre en ese bloque. Mediana de 81 ms, p95 de 91, p99 de 100 y máximo de 102. El caso A comprueba aparte el Worker autónomo.
+
+La suite candidata registró 120 llamadas privadas y 120 identificadores únicos. Diez resultados UNCERTAIN inducidos en la generación inicial, fuera del bloque de competencia. El seed normal realizó tres solicitudes ficticias adicionales. La carga de datos del padre es independiente. La carrera de versión antes del armado dejó cero intentos en la intención invalidada y conservó claves y estados anteriores. La recuperación distingue reserva sin intento de interrupción posterior a SENDING. Incertidumbre exige conciliación, sin reenvío automático. No hay garantía universal de entrega única ni confirmación de lectura humana.

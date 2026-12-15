@@ -1,0 +1,5 @@
+# F11.5.1 · validacion visual integral
+
+Chromium Linux, 1920×1080, 1366×768, 820×1024, 390×844 y 320×640. Cada tamaño se probó en claro y oscuro. Se recorrieron 15 destinos por combinación (login, dos dashboards, dos bandejas, dos detalles, productos, laboratorio, conexión, monitoreo, reglas del laboratorio, plantillas, personalización y automatizaciones). Resultado 150/150 y 130 solicitudes administrativas observadas en la matriz sin error.
+
+El recorrido comprobó HTTP, un marcador de contenido, desbordamiento horizontal del documento, tema y foco tras Tab. Las sondas complementarias abrieron paneles de regla, editor e historial y probaron Escape. Se revisaron miniaturas de las referencias y capturas anteriores, incluidas 25 de v14. No se generaron nuevas capturas para el ZIP. Sin regresión bloqueante detectada. El control automático no garantiza legibilidad ni foco exhaustivo de cada elemento. Persisten como limitaciones reportadas la etiqueta Integración recortada a 320 px y diferencias tipográficas de Chromium Linux. Aceptación manual del propietario pendiente.

@@ -15,7 +15,7 @@ const profile=process.argv[2];
 let stage='guard';
 async function main(){
  frontendOnly();
- assert(['normal','empty','exceptions'].includes(profile));
+ assert(profile==='f12'&&process.env.F126==='private'||['normal','empty','exceptions'].includes(profile));
  assert.equal(fs.readFileSync('/frontend/gate','utf8').trim(),'SNAPSHOT');
  const dir='/output/', file=dir+'admin.private.json', pin=dir+'state/binding';
  const db=openDatabase(databaseUrl()),redis=new (api('ioredis').Redis)(readConfig().redis);
@@ -68,7 +68,7 @@ async function main(){
  const line=(i,v=i+1)=>({item:{id:'MLM'+(101+i),variation_id:String(v),seller_sku:names[i]+'-'+v},quantity:2,unit_price:'49.99'});
  const samples=[],modes=['confirmed','lost','reject','requested','review','blocked','draft'];
  const base=BigInt('0x'+generation.replaceAll('-','').slice(0,15))+10000000000000000000n;
- if(profile!=='empty'){
+ if(profile==='f12'){await require('./f12-data.cjs')({api,db,market,actor,submit,replies,b,ok})}else if(profile!=='empty'){
   for(let i=0;i<54;i++){
     stage='order '+i;
     const mode=i>=12&&i%6===0?modes[i/6-2]:undefined;
@@ -105,9 +105,9 @@ async function main(){
     await sales.receive(notice('7002'));
   }
  }
- stage='samples';await automationSamples(db,market,actor,replies,samples,profile);
+ stage='samples';if(profile!=='f12')await automationSamples(db,market,actor,replies,samples,profile);
  stage='verify';
- assert.equal(await db.salesOrder.count({where:{scope:sales.scope}}),profile==='empty'?0:54);
+ assert.equal(await db.salesOrder.count({where:{scope:sales.scope}}),profile==='empty'?0:profile==='f12'?60:54);
  await db.adminSession.update({where:{digest:actor.digest},data:{revokedAt:new Date()}});
  fs.writeFileSync(dir+'f115',generation);
  fs.writeFileSync(dir+'profile',profile);
