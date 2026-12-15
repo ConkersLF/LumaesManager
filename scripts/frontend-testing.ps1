@@ -1,13 +1,13 @@
 param([ValidateSet('init','build','compile','database','migrations','services','types','lint','suite','recent','closeedge','basefixture','loginwindow','start','seed','test','check','stop','cut','resume','outage','browser','edge','monitor','scenarios','status')]$Action='status',
- [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit)
+ [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit,[ValidateRange(119,239)][int]$AuditBlock=119)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $project=if($Regression){'lumareg102'}else{'lumaui102'}
 $block=if($Regression){116}else{115}
 if($Audit){
  if(!$Regression -or $Action -in 'edge','browser','closeedge'){throw 'Solo auditoria privada'}
- $project='lumaaudit119'
- $block=119
+ $project="lumaaudit$AuditBlock"
+ $block=$AuditBlock
 }
 $root=(Get-Location).Path
 $base=Join-Path $root ".local/$project"
@@ -15,7 +15,11 @@ $state=Join-Path $base 'state'
 $file=Join-Path $base 'private.env'
 $image="${project}:test"
 $opts=@('--env-file',$file,'-p',$project,'-f','compose.yaml','-f','infrastructure/docker/compose.simulator.yaml','-f','infrastructure/docker/compose.testing.yaml','-f','infrastructure/docker/compose.oauth.yaml','-f','infrastructure/docker/compose.vault.yaml','-f','infrastructure/docker/compose.inbox.yaml','-f',"$base/override.yaml",'--profile','simulation')
-if($Audit){$opts+=@('-f','infrastructure/docker/compose.audit.yaml')}
+if($Audit){
+ $overlay='infrastructure/docker/compose.audit.yaml'
+ if($AuditBlock -ne 119){$overlay="$base/audit.yaml"}
+ $opts+=@('-f',$overlay)
+}
 function Invoke-FrontendCompose {docker compose @opts @args;if($LASTEXITCODE){throw "Compose $($args[0])"}}
 function Assert-Command {if($LASTEXITCODE){throw 'Docker'}}
 if($Action -eq 'init'){
@@ -35,6 +39,9 @@ if($Action -eq 'init'){
    }
  }
  New-Item -ItemType Directory -Path $state|Out-Null
+ if($Audit -and $AuditBlock -ne 119){
+  (Get-Content infrastructure/docker/compose.audit.yaml -Raw).Replace('10.247.119.',"10.247.$AuditBlock.")|Set-Content "$base/audit.yaml" -Encoding utf8NoBOM
+ }
  @('APP_ENV=testing','ML_MODE=disabled')+@(foreach($k in 'POSTGRES_PASSWORD','MIGRATION_PASSWORD','APP_DB_PASSWORD','REDIS_PASSWORD','SIM_KEY','F05_RANDOM','VAULT_MASTER','VAULT_PKCE','F07_RANDOM'){
   $k+'='+$(if($k.StartsWith('VAULT')){[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))}else{[guid]::NewGuid().ToString('N')})
  })|Set-Content $file -Encoding ascii

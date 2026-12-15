@@ -52,7 +52,7 @@ function readBounded(file:string,max:number,secret:boolean){
     return data;
   }finally{closeSync(fd)}
 }
-const roles={market:['client','pkce','vault'],api:['database','redis','admin'],worker:['database','redis'],
+const roles={engraving:['content-v1','content-v2','integrity','alias','legacy'],market:['client','pkce','vault'],api:['database','redis','admin'],worker:['database','redis'],
   proxy:['tls-key'],renew:['client','vault','database','redis']} as const;
 export function provision(dir:string,role:keyof typeof roles,name:string){
   requireTesting();
@@ -136,4 +136,11 @@ export async function privateTLS(plan:Wire,ca:Buffer,port:number,signal:AbortSig
       }else req.end();
     });
   }finally{active--}
+}
+
+export function contentVersion(dir:string){
+ requireTesting();
+ const name=readBounded(join(dir,'active'),16,true).toString('utf8').trim();
+ if(!/^content-v[12]$/.test(name))throw Error('secret');
+ return name;
 }

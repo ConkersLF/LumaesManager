@@ -5,7 +5,7 @@ import {readConfig} from '@lumaes/config';
 import {ownerRole} from '@lumaes/database/dist/admin';
 import type {Database} from '../inbox';
 import {challenge} from '../oauth';
-import {check,fail,Failure,guard,redirect,request,select,type Binding,type Controlled,type Permission,type Query,type Page,type Topic} from './client';
+import {check,fail,Failure,guard,redirect,request,select,type Binding,Controlled,type Permission,type Query,type Page,type Topic} from './client';
 import {object,me,order,orders,item,shipment,relations,conversation,missed} from './schemas';
 
 type Row=NonNullable<Awaited<ReturnType<Database['marketConnection']['findFirst']>>>;
@@ -280,6 +280,12 @@ export class Market {
       if(sale.shipment!==id||sale.pack!==ref.pack||!sale.lines.some(l=>l.item===ref.item))fail('identity');
     }
     return refs;
+  }
+  async fixtureReplyPage(pack:string,page:Page){
+    guard();
+    if(!(this.#t instanceof Controlled)||(this.#t.policy&&this.#t.policy.mode!=='simulation'))fail('blocked');
+    const data=await this.read('messages',{op:'conversation',pack,page});
+    return {page:conversation(data,this.#b,pack),raw:object(data).messages as unknown[]};
   }
   async conversation(pack:string,page:Page){
     return conversation(await this.read('messages',{op:'conversation',pack,page}),this.#b,pack);

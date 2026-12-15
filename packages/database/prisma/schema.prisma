@@ -593,3 +593,121 @@ model SendAudit {
  reason String?
  at DateTime @db.Timestamptz(3)
 }
+
+model BuyerReply {
+ id String @id @db.Uuid
+ tenant String
+ external String
+ conversation String
+ pack String
+ participant String
+ reported DateTime @db.Timestamptz(3)
+ observed DateTime @db.Timestamptz(3)
+ fingerprint String
+ sealed String
+ attachments Json
+ @@unique([tenant,external])
+}
+model ReplySource {
+ notice String @id @db.Uuid
+ scope String
+ tenant String
+ pack String
+ origin String
+ reply String? @db.Uuid
+ state String
+ orders String[]
+ requests String[] @db.Uuid
+ decisions String[] @db.Uuid
+ intents String[] @db.Uuid
+ observed DateTime @db.Timestamptz(3)
+ duplicate Boolean
+ conflict String?
+ @@index([tenant,pack],map:"reply_contact")
+ @@index([scope,observed(sort: Desc)],map:"reply_scope")
+}
+model ReplyAudit {
+ id String @id @db.Uuid
+ notice String @db.Uuid
+ event String
+ actor String @db.Uuid
+ at DateTime @db.Timestamptz(3)
+ @@index([notice,at],map:"reply_history")
+}
+
+model PieceRevision {
+ id String @id @db.Uuid
+ scope String
+ sale String @db.Uuid
+ line String @db.Uuid
+ revision String
+ item String
+ variation String?
+ quantity Int
+ evaluation String @db.Uuid
+ rule String @db.Uuid
+ ruleVersion Int
+ version Int
+ previous Int?
+ assigned Int
+ sealed String
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ @@unique([line,version])
+ @@index([scope,sale],map:"piece_sale")
+}
+model PieceSource {
+ revision String @db.Uuid
+ notice String @db.Uuid
+ @@id([revision,notice])
+}
+model PieceAudit {
+ id String @id @db.Uuid
+ scope String
+ actor String @db.Uuid
+ event String
+ target String @db.Uuid
+ at DateTime @db.Timestamptz(3)
+ outcome String
+}
+
+model PieceRequirement {
+ id String @id @db.Uuid
+ scope String
+ rule String @db.Uuid
+ version Int
+ alternatives Json
+ exclusions Json
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ @@unique([scope,rule,version])
+}
+model PieceAssessment {
+ id String @id @db.Uuid
+ scope String
+ sale String @db.Uuid
+ fingerprint String
+ result Json
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ @@unique([scope,sale,fingerprint])
+ @@index([scope,sale,created(sort: Desc)],map:"assessment_history")
+}
+
+model WorkEvent {
+ id String @id @db.Uuid
+ scope String
+ sale String @db.Uuid
+ version Int
+ request String @db.Uuid
+ digest String
+ fingerprint String
+ assessment String? @db.Uuid
+ actor String @db.Uuid
+ created DateTime @db.Timestamptz(3)
+ action String
+ reason String
+ details Json
+ @@unique([scope,sale,version])
+ @@unique([scope,request])
+}

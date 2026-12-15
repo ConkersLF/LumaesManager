@@ -1,0 +1,5 @@
+# F12.1 · privacidad custodia
+
+Se utiliza AES-256-GCM con clave de 32 bytes suministrada al proceso privado, IV aleatorio de 12 bytes y datos asociados tenant más identificador externo. La huella y el pseudónimo usan HMAC-SHA256. La clave de los ensayos vive en memoria y se comparte solo con el proceso hijo aislado cuando se requiere. No se persiste en Redis, SQL ni los informes. No existe descifrado por BFF. Perder la clave del ensayo impide recuperar el texto. Cambiarla sin coordinación produce conflicto conservador.
+
+Los identificadores operativos y metadatos permanecen consultables en su ámbito. Las lecturas con filas generan ACCESS. No se devuelven cuerpo, remitente, huellas, credenciales ni conversaciones completas. Futura operación requerirá custodia externa con versiones y separación de claves, recuperación probada, permisos específicos de descifrado y retención aprobada por finalidad. Definir bloqueo legal, anonimización o borrado autorizado y registro de la intervención. No se programaron eliminaciones ni se usó IA externa.

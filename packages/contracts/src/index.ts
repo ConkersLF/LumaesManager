@@ -23,6 +23,7 @@ type Slice={page?:number;size?:number};
 type Edit={expected:number;reason:string};
 type MessageFields={name:string;body:string;ceiling:number};
 export type LocalCatalogCommand=
+ | WorkCommand | AssessmentCommand | PieceCommand | ReplyPageQuery
  | {op:'install'|'list'|'sendSummary'}
  | ({op:'catalogPage';search?:string;classification?:CatalogClass;configuration?:RuleStatus;
     sort?:'name'|'sku'|'item';direction?:'asc'|'desc'}&Slice)
@@ -69,3 +70,47 @@ export type LocalOrderHistory=LocalPage&{sale:string;pack:string|null;requests:{
  variation:string|null;sku:string|null})[];summary:Record<CatalogClass,string>&{units:string|null;lineCount:number}};
  records:LocalDecision[];sends:(LocalSendHistory&{decision:string})[]}[]};
 export type LocalCatalogError={status:400|401|403|404|409|413|503};
+
+export type ReplyState='PENDING'|'CORRELATED'|'UNMATCHED'|'AMBIGUOUS'|'MANUAL_REVIEW'|'BLOCKED'|'STALE';
+export type ReplyPageQuery=Slice&{op:'replyPage';sale?:string;request?:string;notice?:string;
+  conversation?:string;state?:ReplyState;provenance?:boolean};
+export type ReplyPage=LocalPage&{requiresReview:true;complete:false;rows:{
+  notice:string;pack:string;origin:'created'|'sync'|'reconcile';observed:string;duplicate:boolean;
+  state:ReplyState;recorded:ReplyState;orders:string[];requests:string[];decisions:string[];intents:string[];
+  history?:{at:string;event:string}[];
+  message:null|{id:string;external:string;conversation:string;reported:string;direction:'incoming';
+    attachments:{id:string;size:string|null;name:string|null;type:string|null;availability:'unverified'}[]}
+}[]};
+
+export type PieceFields=Partial<Record<'name'|'text'|'phrase'|'date'|'logo'|'design'|'notes'|'file',string>>;
+export type PiecePlan={common?:PieceFields;groups?:{from:number;to:number;fields:PieceFields}[];
+ units?:{piece:number;fields:PieceFields}[]};
+type PieceEdit={sale:string;line:string;expected:number;evaluation:string;reason:string;plan:PiecePlan;
+ notices?:string[];list?:string;column?:'name'|'text'};
+export type PieceCommand=
+ | {op:'replyContent'|'replyFiles';sale:string;notice:string}
+ | {op:'pieceList';sale:string}
+ | {op:'pieceHistory';sale:string;line:string;before?:number}
+ | {op:'pieceRead';sale:string;line:string;version?:number;piece?:number}
+ | (PieceEdit&{op:'piecePreview';list:string;column:'name'|'text'})
+ | (PieceEdit&{op:'pieceSave';confirm?:string});
+
+type AssessmentPage={sale:string;page?:number;size?:number};
+export type AssessmentCommand=
+ | {op:'pieceRequirements';sale:string;rule:string;expected:number;alternatives:(keyof PieceFields)[][];exclusions?:(keyof PieceFields)[][]}
+ | (AssessmentPage&{op:'assessmentPreview'|'assessmentCurrent'|'assessmentHistory'})
+ | (AssessmentPage&{op:'assessmentSave';expected:string})
+ | (AssessmentPage&{op:'assessmentUnits';line:string;filter?:'all'|'complete'|'incomplete'|'files'});
+
+export type WorkReason='CHECKED'|'UNCHANGED'|'INCORPORATED'|'PARTIAL'|'CORRECTION'|'AMBIGUOUS'|'INTERVENTION'|
+ 'WRONG_TEXT'|'DAMAGED'|'INCOMPLETE'|'LAYOUT'|'DESIGN'|'DEFECT'|'PREPARATION'|'LOST'|'DATE'|'QUANTITY';
+type WorkSelection={line:string;ranges:[number,number][];count:number};
+type WorkWrite={op:'workApply';sale:string;expected:number;fingerprint:string;request:string;reason:WorkReason};
+export type WorkCommand=
+ | {op:'workStatus'|'workHistory'|'workMessages'|'workUnits';sale:string;page?:number;size?:number;line?:string;action?:string}
+ | (WorkWrite&(
+  {action:'REVIEW';notice:string}|
+  {action:'APPROVE';human:true;restart?:true}|
+  {action:'RELEASE'|'SUSPEND'|'FINISH'}|
+  ({action:'REJECT'|'CORRECT';fields:(keyof PieceFields)[]}&Partial<WorkSelection>)|
+  ({action:'PREPARE'|'START'|'ENGRAVE'|'INCIDENT'|'REPLACE'|'VERIFY'|'FAIL'}&WorkSelection)));

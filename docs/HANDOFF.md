@@ -1,5 +1,26 @@
 # Transferencia al siguiente agente
 
+## F12.5 · Consolidación local de F12
+
+Candidato con las migraciones 15 a 18 y pruebas privadas de respuestas, custodia, instrucciones, suficiencia y trabajo sintético. Ejecutar scripts/audit-f12.ps1 en un clon limpio con bloque libre. La validación y el identificador final se documentan después del commit. No activar integración real ni avanzar de fase.
+
+## F12.4 · 14 de diciembre de 2026
+
+F12.1 a F12.4 permanecen sin checkpoint. Preservar las modificaciones locales. Consultar el handoff de consolidación F12.5 y las limitaciones de UI antes de avanzar. Se requiere autorización. [Informe](auditoria/f12-4-aprobacion-preparacion-produccion/resumen.md).
+
+## F12.3 · 14 de diciembre de 2026
+
+F12.1 a F12.3 permanecen sin checkpoint. Conservar cambios locales y consultar el handoff de F12.4 antes de cualquier aprobación futura. No avanzar sin autorización. [Informe](auditoria/f12-3-validacion-cobertura-suficiencia/resumen.md).
+
+## F12.2 · 14 de diciembre de 2026
+
+F12.1 y F12.2 permanecen sin checkpoint. Conservar los cambios locales. Para operar con contenido se requiere el anillo privado y, para sobres anteriores, la clave original. No iniciar otra fase sin autorización. [Informe](auditoria/f12-2-instrucciones-personalizacion-piezas/resumen.md).
+
+## F12.1 · 14 de diciembre de 2026
+
+Recepción privada de respuestas mediante SalesNotice y ReplyFlow. Migración 15, BuyerReply, ReplySource, ReplyAudit y operación replyPage. Revisión conservadora en F11. 597/597 pruebas, 79 escenarios y 100 ciclos concurrentes con 100 identidades únicas. lumaaudit126 detenido. Sin activación comercial. Ver docs/auditoria/f12-1-recepcion-respuestas-comprador/resumen.md para alcance y límites de custodia. F12.2 y F13 pendientes de autorización.
+
+
 ## F11.5.1 · 14 de diciembre de 2026
 
 Candidato local de F11.5 y vistas v11–v14. Validación independiente y resultado de etiqueta en docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion. Sin autorización comercial ni inicio de fases posteriores.

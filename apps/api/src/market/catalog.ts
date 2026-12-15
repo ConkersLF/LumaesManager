@@ -1,3 +1,8 @@
+import {operations} from './assessment';
+import {pieces} from './pieces';
+import {loadRing,type Ring} from './custody';
+import {replyTenant} from './replies';
+import {replyReport} from './replies';
 import {administration,paging} from './admin-tools';
 import {sendReport} from './send-report';
 import {decisions} from './decision';
@@ -24,7 +29,7 @@ const names=['Lapiceros de bambú','Lapiceros de aluminio','Destapadores de made
 const skus=['BAMBU','ALUMINIO','DESTAPADOR','USB','POSAVASOS','TERMO','ESPEJO','CAJA','ORGANZA'];
 const flags={automationAllowed:false,commercial:false,source:'contract'};
 type Context=Binding&{connectionId:string;generation:string};
-export async function catalog(db:Database,context:Context,digest:string,body:unknown){
+export async function catalog(db:Database,context:Context,digest:string,body:unknown,keysForContent?:Ring){
   check(context);
   ensure(context.businessId===ownerBusiness&&identifier(context.connectionId)&&identifier(context.generation),403);
   ensure(body&&typeof body==='object'&&!Array.isArray(body));
@@ -46,6 +51,20 @@ export async function catalog(db:Database,context:Context,digest:string,body:unk
     const c=await tx.marketConnection.findFirst({where:{...binding,id:connectionId,status:'CONNECTED',
       expiresAt:{gt:now},permissions:{has:'orders'},scopes:{has:'read'}},select:{id:true}});
     ensure(c,403);
+    if([...operations,'pieceList','pieceHistory','pieceRead','pieceSave','piecePreview','replyContent','replyFiles'].includes(op)){
+      const valid=await tx.$queryRaw`SELECT digest FROM "AdminSession" WHERE digest=${digest}
+        AND "revokedAt" IS NULL AND "expiresAt">clock_timestamp() AND "idleUntil">clock_timestamp() FOR SHARE`;
+      ensure(Array.isArray(valid)&&valid.length,401);
+      const granted=await tx.$queryRaw`SELECT id FROM "MarketConnection" WHERE id=${connectionId}::uuid
+       AND generation=${context.generation}::uuid AND status='CONNECTED' AND "expiresAt">clock_timestamp()
+       AND permissions @> ARRAY['orders','messages']::text[] AND scopes @> ARRAY['read']::text[] FOR SHARE`;
+      ensure(Array.isArray(granted)&&granted.length,403);
+      return pieces(tx,scope,replyTenant(context),actor,input,keysForContent??loadRing(),code=>{throw new CatalogError(code)});
+    }
+    if(op==='replyPage'){
+      ensure(await tx.marketConnection.findFirst({where:{id:connectionId,generation:context.generation,permissions:{has:'messages'}},select:{id:true}}),403);
+      return replyReport(tx,scope,actor,input,code=>{throw new CatalogError(code)});
+    }
     if(op==='sendSummary'||op==='sendHistory'){
       keys(...(op==='sendHistory'?['id']:[]));
       if(op==='sendHistory')ensure(identifier(input.id));

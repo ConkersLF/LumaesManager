@@ -1,10 +1,11 @@
+import {replyTenant} from './replies';
 import {createHash,randomUUID} from 'node:crypto';
 import type {Database} from '../inbox';
 import type {Binding} from './client';
 import {classifyCatalog} from './catalog-engine';
 import {payment,contact,render,type Proof,type Piece} from './decision-engine';
 
-type Tx=Pick<Database,'decisionRecord'|'decisionEvidence'|'decisionTemplate'|'catalogEvaluation'|'catalogRule'|
+type Tx=Pick<Database,'replySource'|'decisionRecord'|'decisionEvidence'|'decisionTemplate'|'catalogEvaluation'|'catalogRule'|
   'catalogProduct'|'salesOrder'|'marketConnection'|'$queryRaw'>;
 type Context=Binding&{connectionId:string;generation:string};
 type Saved={orders:{external:string;revision:string;pack:string|null;status:string}[];
@@ -57,6 +58,7 @@ export async function decisions(tx:Tx,context:Context,scope:string,actor:string,
   if(!rows.length||rows.length!==orders.length)return reject(404);
   const saved=evaluation.result as unknown as Saved;
   const pack=rows[0].pack;
+  const response=pack?await tx.replySource.findFirst({where:{tenant:replyTenant(context),pack},select:{notice:true}}):null;
   const subject=pack?'pack:'+pack:'order:'+orders[0];
   const evidence=await tx.decisionEvidence.findFirst({where:{scope,subject},orderBy:{version:'desc'}});
   const delayed=evidence&&evidence.version>1&&await tx.decisionEvidence.findFirst({
@@ -84,6 +86,7 @@ export async function decisions(tx:Tx,context:Context,scope:string,actor:string,
   function outcome(state:string,reason:string,draft:string|null=null){return {state,reason,draft}}
   function resolve(){
     if(facts.some(f=>f.payment==='CANCELLED'))return outcome('CANCELLED','cancelled');
+    if(response)return outcome('MANUAL_REVIEW','incoming_review');
     if(rows.some(o=>!saved.orders.some(x=>x.external===o.external&&x.revision===o.revision&&
       x.pack===o.pack&&x.status===o.status)))return outcome('STALE','order_revision');
     if(rows.some(o=>o.pack!==pack)||(!pack&&orders.length!==1))return outcome('MANUAL_REVIEW','unrelated_orders');

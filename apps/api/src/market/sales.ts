@@ -121,10 +121,10 @@ export class Sales {
       AND kind='contract' AND provider='mercadolibre' AND status='CONNECTED' FOR SHARE`;
     if(!rows.length)fail('stale');
   }
-  private async save(tx:Tx,n:Notice){
+  private async save(tx:Tx,n:Notice,incoming=false){
     const {connectionId,generation,businessId,application,seller,site,environment}=this.c;
     const scope=this.scope,topic=n.topic,event=n.event,now=new Date();
-    const supported=topic==='orders_v2'||topic==='shipments';
+    const supported=incoming||topic==='orders_v2'||topic==='shipments';
     const data={id:randomUUID(),scope,connectionId,generation,businessId,application,seller,site,environment,
       topic,event,resource:n.resource,reported:stamp(n.sent),received:now,duplicates:0,collision:false,
       status:supported?'PENDING':'REVIEW',attempts:0,due:now,
@@ -141,6 +141,13 @@ export class Sales {
     return old.id;
   }
   // Internal capability only. No HTTP registration and no identity selection from the payload.
+  async replyNotice(tx:Tx,payload:unknown){
+    guard();this.permit('receive');
+    const n=missed({messages:[payload]},this.c,'messages').notices[0]!;
+    await this.fence(tx);
+    const key=await this.save(tx,n,true);
+    return tx.salesNotice.findUniqueOrThrow({where:{id:key}});
+  }
   async receive(payload:unknown,topic:Topic='orders_v2'){
     guard();
     this.permit('receive');
@@ -153,7 +160,7 @@ export class Sales {
     if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid');
     return this.db.$transaction(async tx=>{
       await this.fence(tx);
-      return tx.$queryRaw<Ticket[]>`WITH ready AS (SELECT id FROM "SalesNotice" WHERE scope=${this.scope}
+      return tx.$queryRaw<Ticket[]>`WITH ready AS (SELECT id FROM "SalesNotice" WHERE topic<>'messages' AND scope=${this.scope}
         AND (${notice??null}::uuid IS NULL OR id=${notice??null}::uuid) AND status IN ('PENDING','LEASED') AND due<=now() ORDER BY due,id LIMIT ${limit} FOR UPDATE SKIP LOCKED)
         UPDATE "SalesNotice" n SET status='LEASED',owner=gen_random_uuid(),attempts=attempts+1,
         due=now()+interval '30 seconds' FROM ready WHERE n.id=ready.id RETURNING n.id,n.owner`;

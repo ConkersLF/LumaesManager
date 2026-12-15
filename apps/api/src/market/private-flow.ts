@@ -1,3 +1,4 @@
+import {replyTenant} from './replies';
 import {isDeepStrictEqual} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {Queue,Worker} from 'bullmq';
@@ -203,10 +204,11 @@ export class PrivateFlow {
       await move('VALIDATING','BLOCKED','revalidation');return false;
     }
     await this.hook('beforeArm',i.id);
+    const tenant=replyTenant(this.c),replyPack=i.subject.slice(5);
     this.check();
     const count=await db.$executeRaw`UPDATE "SendIntent" s SET state='SENDING',attempts=1,updated=now(),lease=now()+interval '30 seconds'
       FROM "DecisionRecord" d,"MarketConnection" c WHERE s.id=${i.id}::uuid AND s.ticket=${t.ticket}::uuid
-      AND s.state='VALIDATING' AND s.attempts=0 AND s.lease>now() AND d.id=s.decision AND d.invalidated IS NULL
+      AND s.state='VALIDATING' AND s.attempts=0 AND s.lease>now() AND d.id=s.decision AND NOT EXISTS (SELECT 1 FROM "ReplySource" r WHERE r.tenant=${tenant} AND r.pack=${replyPack}) AND d.invalidated IS NULL
       AND d.state='DRAFT_READY' AND d.expires>now() AND d.version=s."draftVersion" AND c.id=s."connectionId"
       AND c.generation=s.generation AND c.status='CONNECTED' AND c."expiresAt">now()`;
     if(count!==1){await move('VALIDATING','STALE','fence');return false}
@@ -218,7 +220,7 @@ export class PrivateFlow {
         JOIN "DecisionRecord" d ON d.id=s.decision
         JOIN "MarketConnection" c ON c.id=s."connectionId"
         WHERE s.id=${i.id}::uuid AND s.ticket=${t.ticket}::uuid AND s.state='SENDING' AND s.lease>now()
-        AND d.invalidated IS NULL AND d.expires>now() AND c.status='CONNECTED' AND c.generation=s.generation
+        AND NOT EXISTS (SELECT 1 FROM "ReplySource" r WHERE r.tenant=${tenant} AND r.pack=${replyPack}) AND d.invalidated IS NULL AND d.expires>now() AND c.status='CONNECTED' AND c.generation=s.generation
         AND c."expiresAt">now() AND c.permissions @> ARRAY['orders','messages']::text[]`;
       if(!live?.draft||fingerprint(live.draft)!==i.contentHash||Date.now()-+e.observed>=this.policy.ttl||
         Date.now()-Date.parse(e.proof.purchased)>this.policy.age)throw Error('stale');

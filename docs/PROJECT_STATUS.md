@@ -1,5 +1,26 @@
 # Memoria operativa · 2026-11-28
 
+## F12.5 · Consolidación local de F12
+
+Candidato con las migraciones 15 a 18 y pruebas privadas de respuestas, custodia, instrucciones, suficiencia y trabajo sintético. Ejecutar scripts/audit-f12.ps1 en un clon limpio con bloque libre. La validación y el identificador final se documentan después del commit. No activar integración real ni avanzar de fase.
+
+## F12.4 · 14 de diciembre de 2026
+
+F12.4 validada en testing privado. 680 pruebas y 79 escenarios aprobados. Sin acciones comerciales, físicas ni logísticas. Continúan bloqueadas F10.2B e integración real. [Informe](auditoria/f12-4-aprobacion-preparacion-produccion/resumen.md).
+
+## F12.3 · 14 de diciembre de 2026
+
+F12.3 validada en testing privado. 647 pruebas y 79 escenarios aprobados. SUFFICIENT no autoriza producción ni mensajería. F10.2B e integración comercial siguen bloqueadas. [Informe](auditoria/f12-3-validacion-cobertura-suficiencia/resumen.md).
+
+## F12.2 · 14 de diciembre de 2026
+
+F12.2 validada en testing privado. Suite 618/618, laboratorio 79/79, 100 ciclos concurrentes de edición. La asignación numérica no implica suficiencia ni aprobación. F10.2B e integración real siguen bloqueadas. [Informe](auditoria/f12-2-instrucciones-personalizacion-piezas/resumen.md).
+
+## F12.1 · 14 de diciembre de 2026
+
+Recepción privada de respuestas mediante SalesNotice y ReplyFlow. Migración 15, BuyerReply, ReplySource, ReplyAudit y operación replyPage. Revisión conservadora en F11. 597/597 pruebas, 79 escenarios y 100 ciclos concurrentes con 100 identidades únicas. lumaaudit126 detenido. Sin activación comercial. Ver docs/auditoria/f12-1-recepcion-respuestas-comprador/resumen.md para alcance y límites de custodia. F12.2 y F13 pendientes de autorización.
+
+
 ## F11.5.1 · 14 de diciembre de 2026
 
 Candidato local de F11.5 y vistas v11–v14. Validación independiente y resultado de etiqueta en docs/auditoria/f11-5-1-checkpoint-frontend-automatizacion. Sin autorización comercial ni inicio de fases posteriores.

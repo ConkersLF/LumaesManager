@@ -8,6 +8,7 @@ import {catalog,CatalogError} from './market/catalog';
 export function registerCatalog(server:FastifyInstance,db:Database){
   server.post('/admin/catalog',{bodyLimit:4096},async(req,res)=>{
     try{
+      res.header('Cache-Control','private, no-store');
       frontendOnly();
       if(req.url!=='/admin/catalog')return res.code(400).send();
       const read=(path:string)=>readFileSync('/frontend/'+path,'utf8').trim();
