@@ -34,7 +34,7 @@ async function main(){
  const old=await db.marketConnection.findFirst({where:b});
  if(old){
    assert.equal(old.actorId,user.id);
-   if(fs.existsSync(pin)&&fs.readFileSync(pin,'utf8').trim()===old.id+'/'+old.generation&&
+   if(!(profile==='f12'&&process.env.F12_RESTORE==='explicit')&&fs.existsSync(pin)&&fs.readFileSync(pin,'utf8').trim()===old.id+'/'+old.generation&&
      fs.existsSync(dir+'f115')&&fs.readFileSync(dir+'f115','utf8')===old.generation&&fs.readFileSync(dir+'profile','utf8')===profile&&old.expiresAt>new Date(Date.now()+120000)&&old.status==='CONNECTED'){
       console.log('Existing generation reused',profile);return;
    }

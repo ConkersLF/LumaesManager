@@ -665,12 +665,175 @@ export function summarizeUnitStatesList(
   return result;
 }
 
+export interface BoardBrowserState {
+  filters: BoardUiFilters;
+  sort: BoardSortDirection;
+  page: number;
+  size: BoardPageSize;
+}
+
+export function parseInitialBoardBrowserState(
+  pick: (key: string) => string | null,
+): BoardBrowserState {
+  const rawSale = (pick('venta') ?? '').trim();
+  const sale = BOARD_SALE_PATTERN.test(rawSale) ? rawSale : '';
+
+  const rawCategory = (pick('categoria') ?? '').trim();
+  const category = VALID_BOARD_STATES.has(rawCategory) ? (rawCategory as BoardState) : '';
+
+  const rawStatus = (pick('estado') ?? '').trim();
+  const status = BOARD_STATUS_PATTERN.test(rawStatus) ? rawStatus : '';
+
+  const rawFrom = (pick('desde') ?? '').trim();
+  const fromDate = isValidBoardYmd(rawFrom) ? rawFrom : '';
+
+  const rawTo = (pick('hasta') ?? '').trim();
+  const toDate = isValidBoardYmd(rawTo) ? rawTo : '';
+
+  const safeFromDate = fromDate && toDate && fromDate > toDate ? '' : fromDate;
+  const safeToDate = toDate;
+
+  const rawItem = (pick('item') ?? '').trim();
+  const item = BOARD_ITEM_PATTERN.test(rawItem) ? rawItem : '';
+
+  const rawSku = (pick('sku') ?? '').trim();
+  const sku = BOARD_SKU_PATTERN.test(rawSku) ? rawSku : '';
+
+  const rawApproval = (pick('aprobacion') ?? '').trim();
+  const approval = VALID_APPROVAL_STATES.has(rawApproval)
+    ? (rawApproval as ApprovalState)
+    : '';
+
+  const rawProduction = (pick('produccion') ?? '').trim();
+  const production = VALID_UNIT_STATES.has(rawProduction)
+    ? (rawProduction as UnitState)
+    : '';
+
+  const rawIncident = (pick('incidencia') ?? '').trim();
+  const incident: '' | 'true' | 'false' =
+    rawIncident === 'true' || rawIncident === 'false' ? rawIncident : '';
+
+  const rawPendingMessage = (pick('aviso') ?? '').trim();
+  const pendingMessage: '' | 'true' | 'false' =
+    rawPendingMessage === 'true' || rawPendingMessage === 'false' ? rawPendingMessage : '';
+
+  const sort: BoardSortDirection = pick('orden') === 'asc' ? 'asc' : 'desc';
+
+  const rawPage = Number(pick('pagina'));
+  const page =
+    Number.isInteger(rawPage) && rawPage >= 1 && rawPage <= BOARD_MAX_PAGE ? rawPage : 1;
+
+  const rawSize = Number(pick('tamano'));
+  const size: BoardPageSize =
+    rawSize === 10 || rawSize === 20 || rawSize === 50 ? rawSize : BOARD_DEFAULT_SIZE;
+
+  return {
+    filters: {
+      sale,
+      category,
+      status,
+      fromDate: safeFromDate,
+      toDate: safeToDate,
+      item,
+      sku,
+      approval,
+      production,
+      incident,
+      pendingMessage,
+    },
+    sort,
+    page,
+    size,
+  };
+}
+
+export function buildBoardBrowserQuery(state: BoardBrowserState): string {
+  const sp = new URLSearchParams();
+  const f = state.filters;
+  if (f.sale.trim()) sp.set('venta', f.sale.trim());
+  if (f.category) sp.set('categoria', f.category);
+  if (f.status.trim()) sp.set('estado', f.status.trim());
+  if (f.fromDate.trim()) sp.set('desde', f.fromDate.trim());
+  if (f.toDate.trim()) sp.set('hasta', f.toDate.trim());
+  if (f.item.trim()) sp.set('item', f.item.trim());
+  if (f.sku.trim()) sp.set('sku', f.sku.trim());
+  if (f.approval) sp.set('aprobacion', f.approval);
+  if (f.production) sp.set('produccion', f.production);
+  if (f.incident) sp.set('incidencia', f.incident);
+  if (f.pendingMessage) sp.set('aviso', f.pendingMessage);
+  if (state.sort !== 'desc') sp.set('orden', state.sort);
+  if (state.page > 1) sp.set('pagina', String(state.page));
+  if (state.size !== BOARD_DEFAULT_SIZE) sp.set('tamano', String(state.size));
+  return sp.toString();
+}
+
 export function buildBoardOrderDetailHref(sale: string): string {
   return `/pedidos/contrato/${encodeURIComponent(sale)}`;
 }
 
 export function buildBoardPersonalizationHref(sale: string): string {
   return `/pedidos/contrato/${encodeURIComponent(sale)}?vista=personalizacion`;
+}
+
+export type PersonalizationDetailView = 'instrucciones' | 'aprobacion' | 'produccion';
+
+export function parsePersonalizationDetailView(
+  rawVista: string | null | undefined,
+): PersonalizationDetailView {
+  if (rawVista === 'aprobacion') return 'aprobacion';
+  if (rawVista === 'produccion') return 'produccion';
+  return 'instrucciones';
+}
+
+export function buildBoardEditorHref(
+  sale: string,
+  boardBrowserQuery?: string,
+  vista: PersonalizationDetailView = 'instrucciones',
+): string {
+  const base = `/personalizaciones/${encodeURIComponent(sale)}?vista=${vista}`;
+  const trimmed = (boardBrowserQuery ?? '').trim();
+  if (!trimmed) return base;
+  return `${base}&desdeBandeja=${encodeURIComponent(trimmed)}`;
+}
+
+export function buildBoardApprovalHref(sale: string, boardBrowserQuery?: string): string {
+  return buildBoardEditorHref(sale, boardBrowserQuery, 'aprobacion');
+}
+
+export function buildBoardProductionHref(sale: string, boardBrowserQuery?: string): string {
+  return buildBoardEditorHref(sale, boardBrowserQuery, 'produccion');
+}
+
+/**
+ * Valida y normaliza un parámetro `desdeBandeja` restringido exclusivamente al módulo `/personalizaciones`,
+ * impidiendo open redirects, rutas ajenas (`volver` de `/pedidos`), URLs externas o claves arbitrarias.
+ */
+export function parseSafePersonalizationsReturnHref(
+  rawDesdeBandeja: string | null | undefined,
+): string {
+  const defaultHref = '/personalizaciones';
+  if (!rawDesdeBandeja) return defaultHref;
+  const trimmed = rawDesdeBandeja.trim();
+  if (!trimmed || trimmed.length > 700) return defaultHref;
+  if (/^(?:https?:|javascript:|data:|file:|vbscript:|\/|\\)/i.test(trimmed)) {
+    return defaultHref;
+  }
+  const clean = trimmed.startsWith('?') ? trimmed.slice(1) : trimmed;
+  if (
+    !clean ||
+    clean.includes('/') ||
+    clean.includes('\\') ||
+    [...clean].some((c) => {
+      const code = c.charCodeAt(0);
+      return code < 32 || code === 127;
+    })
+  ) {
+    return defaultHref;
+  }
+  const sp = new URLSearchParams(clean);
+  const state = parseInitialBoardBrowserState((k) => sp.get(k));
+  const normalized = buildBoardBrowserQuery(state);
+  return normalized ? `${defaultHref}?${normalized}` : defaultHref;
 }
 
 export type BoardRowOnDemandPolicy =

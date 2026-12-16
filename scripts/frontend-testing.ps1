@@ -1,5 +1,5 @@
 param([ValidateSet('init','build','compile','database','migrations','services','types','lint','suite','recent','closeedge','basefixture','loginwindow','start','seed','test','check','stop','cut','resume','outage','browser','edge','monitor','scenarios','status')]$Action='status',
- [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit,[ValidateRange(119,239)][int]$AuditBlock=119,[switch]$Pieces)
+ [ValidateSet('normal','empty','exceptions')]$Data='normal',[switch]$Regression,[switch]$Audit,[ValidateRange(119,239)][int]$AuditBlock=119,[switch]$Pieces,[switch]$InteractiveF12)
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot)
 $project=if($Regression){'lumareg102'}else{'lumaui102'}
@@ -8,6 +8,10 @@ if($Audit){
  if(!$Regression -or $Action -in 'edge','browser','closeedge'){throw 'Solo auditoria privada'}
  $project="lumaaudit$AuditBlock"
  $block=$AuditBlock
+}
+if($InteractiveF12){
+ if(!$Audit -or !$Regression -or !$Pieces -or $AuditBlock -ne 134 -or $Action -notin 'init','compile','database','migrations','services','status','stop'){throw 'F12 privado'}
+ $project='lumaf12local'
 }
 $root=(Get-Location).Path
 $base=Join-Path $root ".local/$project"
@@ -198,9 +202,9 @@ test().catch(()=>process.exit(1));
  if((docker port lumaui102-edge 3447/tcp) -ne '127.0.0.1:3447'){throw 'Puerto HTTPS'}
  if($pin -notmatch '^[a-zA-Z0-9+/]{43}=$'){throw 'pin'}
  if($Action -eq 'browser'){
- $exe=@(${env:ProgramFiles(x86)},$env:ProgramFiles,$env:LOCALAPPDATA)|ForEach-Object {Join-Path $_ 'Microsoft/Edge/Application/msedge.exe'}|Where-Object {Test-Path -LiteralPath $_}|Select-Object -First 1
- if(!$exe){throw 'Edge'}
- Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=`"$base/browser-$([guid]::NewGuid())`"","--ignore-certificate-errors-spki-list=$pin",'--disable-background-networking','--no-first-run','https://127.0.0.1:3447/login')
+ $exe=@(${env:ProgramFiles(x86)},$env:ProgramFiles,$env:LOCALAPPDATA)|ForEach-Object {Join-Path $_ 'Google/Chrome/Application/chrome.exe'}|Where-Object {Test-Path -LiteralPath $_}|Select-Object -First 1
+ if(!$exe){throw 'Se requiere Google Chrome'}
+ Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=`"$base/browser-$([guid]::NewGuid())`"","--ignore-certificate-errors-spki-list=$pin",'--disable-background-networking','--no-first-run','--no-default-browser-check','https://127.0.0.1:3447/login')
  }
  }
  'status' {Invoke-FrontendCompose ps}

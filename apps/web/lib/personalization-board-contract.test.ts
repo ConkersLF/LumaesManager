@@ -7,10 +7,14 @@ import {
   EMPTY_BOARD_FILTERS,
   boardInclusiveEndYmdToUtcIso,
   boardStartYmdToUtcIso,
+  buildBoardApprovalHref,
+  buildBoardBrowserQuery,
   buildBoardCommand,
+  buildBoardEditorHref,
   buildBoardFilterChips,
   buildBoardOrderDetailHref,
   buildBoardPersonalizationHref,
+  buildBoardProductionHref,
   clearBoardFilterKey,
   countActiveBoardFilters,
   countAdvancedBoardFilters,
@@ -23,6 +27,9 @@ import {
   getBoardCategoryMeta,
   getBoardCommercialStatusMeta,
   getBoardWorkStageMeta,
+  parseInitialBoardBrowserState,
+  parsePersonalizationDetailView,
+  parseSafePersonalizationsReturnHref,
   postBoardAssessmentCurrent,
   postBoardWorkMessages,
   postBoardWorkReleases,
@@ -471,5 +478,53 @@ describe('v15 personalization-board-contract', () => {
         ),
     );
     expect(validReleases.ok).toBe(true);
+  });
+
+  it('conserva filtros, orden, página y tamaño al ir/regresar de v16 y bloquea destinos externos', () => {
+    const query = buildBoardBrowserQuery({
+      filters: {
+        ...EMPTY_BOARD_FILTERS,
+        category: 'INCIDENT',
+        status: 'paid',
+        sku: 'BAMBU-1',
+        incident: 'true',
+      },
+      sort: 'asc',
+      page: 2,
+      size: 50,
+    });
+    const editorHref = buildBoardEditorHref('86010', query);
+    expect(editorHref.startsWith('/personalizaciones/86010?vista=instrucciones&desdeBandeja=')).toBe(
+      true,
+    );
+
+    const parsedSp = new URLSearchParams(query);
+    const parsedState = parseInitialBoardBrowserState((k) => parsedSp.get(k));
+    expect(parsedState.filters.category).toBe('INCIDENT');
+    expect(parsedState.filters.sku).toBe('BAMBU-1');
+    expect(parsedState.sort).toBe('asc');
+    expect(parsedState.page).toBe(2);
+    expect(parsedState.size).toBe(50);
+
+    expect(parseSafePersonalizationsReturnHref(query)).toBe(`/personalizaciones?${query}`);
+    expect(parseSafePersonalizationsReturnHref('https://evil.example/phish')).toBe(
+      '/personalizaciones',
+    );
+    expect(parseSafePersonalizationsReturnHref('//evil.example')).toBe('/personalizaciones');
+    expect(parseSafePersonalizationsReturnHref('/pedidos?fuente=contrato')).toBe(
+      '/personalizaciones',
+    );
+    const approvalHref = buildBoardApprovalHref('86006', query);
+    expect(approvalHref.startsWith('/personalizaciones/86006?vista=aprobacion&desdeBandeja=')).toBe(
+      true,
+    );
+    const productionHref = buildBoardProductionHref('86014', query);
+    expect(productionHref.startsWith('/personalizaciones/86014?vista=produccion&desdeBandeja=')).toBe(
+      true,
+    );
+    expect(parsePersonalizationDetailView('aprobacion')).toBe('aprobacion');
+    expect(parsePersonalizationDetailView('produccion')).toBe('produccion');
+    expect(parsePersonalizationDetailView('otra-vista')).toBe('instrucciones');
+    expect(parsePersonalizationDetailView(undefined)).toBe('instrucciones');
   });
 });

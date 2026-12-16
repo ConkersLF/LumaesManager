@@ -19,7 +19,13 @@ export type CatalogCommandOpKind =
   | 'templatePreview'
   | 'personalizationRead'
   | 'automationsRead'
-  | 'boardRead';
+  | 'boardRead'
+  | 'pieceRead'
+  | 'pieceWrite'
+  | 'pieceImport'
+  | 'assessmentSave'
+  | 'workRead'
+  | 'workWrite';
 export type EngravingDesign = 'name' | 'text' | 'logo' | 'design';
 export type CatalogSortField = 'item' | 'sku' | 'name';
 export type CatalogSortDirection = 'asc' | 'desc';
@@ -501,7 +507,11 @@ export function classifyCatalogHttpError(
       message:
         op === 'templateWrite'
           ? 'Conflicto de versión (409): el head global de plantillas o la revisión de serie cambió en el servidor. Se recargó el estado vigente conservando tu borrador local.'
-          : 'Conflicto de versión (409): existe una revisión más reciente en el servidor. Se recargó la versión actual conservando tu borrador local para que revises antes de guardar.',
+          : op === 'assessmentSave'
+            ? 'La evaluación previa cambió en el servidor antes de guardarse (409). Se reconsultó la vista previa vigente; revisa y confirma nuevamente.'
+            : op === 'workWrite'
+              ? 'Conflicto o transición rechazada (409): cambió la versión, huella, requisito vigente o se reutilizó un identificador UUID incompatible. Reconsulta el estado vigente y compara sin mezclar cambios automáticamente.'
+              : 'Conflicto de versión (409): existe una revisión más reciente en el servidor. Se recargó la versión actual conservando tu borrador local para que revises antes de guardar.',
       securityBarrier: false,
       needsLogin: false,
       isConflict: true,
@@ -518,8 +528,15 @@ export function classifyCatalogHttpError(
             ? 'La venta o registro de personalización no existe o no es accesible en el ámbito autorizado (404).'
             : op === 'automationsRead'
               ? 'La intención o referencia de automatización no existe o no es accesible en el ámbito autorizado (404).'
-              : op === 'boardRead'
-                ? 'La venta o referencia de personalización consultada no existe o no es accesible en el ámbito autorizado (404).'
+            : op === 'boardRead'
+              ? 'La venta o referencia de personalización consultada no existe o no es accesible en el ámbito autorizado (404).'
+              : op === 'pieceRead' ||
+                  op === 'pieceWrite' ||
+                  op === 'pieceImport' ||
+                  op === 'assessmentSave' ||
+                  op === 'workRead' ||
+                  op === 'workWrite'
+                ? 'La venta, línea, revisión histórica, liberación o aviso indicado no existe o no es accesible en este ámbito (404).'
                 : 'Referencia de producto o regla no encontrada en el ámbito autorizado (404).',
       securityBarrier: false,
       needsLogin: false,
@@ -552,7 +569,19 @@ export function classifyCatalogHttpError(
                   ? 'al consultar las automatizaciones'
                   : op === 'boardRead'
                     ? 'al consultar la bandeja de personalizaciones'
-                    : 'al consultar el catálogo';
+                    : op === 'pieceRead'
+                      ? 'al consultar las instrucciones o mensajes'
+                      : op === 'pieceImport'
+                        ? 'en la previsualización de importación'
+                        : op === 'pieceWrite'
+                          ? 'al guardar la revisión o los requisitos'
+                          : op === 'assessmentSave'
+                            ? 'al guardar la evaluación de suficiencia'
+                            : op === 'workRead'
+                              ? 'al consultar el estado de aprobación y trabajo'
+                              : op === 'workWrite'
+                                ? 'en la solicitud administrativa de trabajo'
+                                : 'al consultar el catálogo';
     return {
       kind: 'parameters',
       statusCode: 400,
@@ -578,7 +607,19 @@ export function classifyCatalogHttpError(
                 ? 'El monitoreo de automatizaciones no está disponible temporalmente (503). No equivale a ausencia de intenciones ni de revisiones.'
                 : op === 'boardRead'
                   ? 'La bandeja de personalizaciones no está disponible temporalmente (503). No equivale a ausencia de órdenes ni de incidencias.'
-                  : 'El catálogo administrativo no está disponible temporalmente (503). No equivale a catálogo vacío.',
+                  : op === 'pieceWrite'
+                    ? 'El servicio no confirmó el guardado ni los requisitos (503). Conserva tu propuesta en memoria, consulta primero el estado vigente y no repitas automáticamente la escritura.'
+                    : op === 'pieceImport'
+                      ? 'El servicio de previsualización de importación no está disponible temporalmente (503). No se realizó ningún guardado.'
+                      : op === 'pieceRead'
+                        ? 'La consulta de instrucciones y suficiencia no está disponible temporalmente (503). No equivale a ausencia de instrucciones.'
+                        : op === 'assessmentSave'
+                          ? 'El servicio no confirmó el guardado de la evaluación (503). No se ejecutó ninguna aprobación; consulta el estado vigente antes de reintentar.'
+                          : op === 'workRead'
+                            ? 'El estado de aprobación y preparación no está disponible temporalmente (503). No equivale a ausencia de eventos ni autoriza acciones.'
+                            : op === 'workWrite'
+                              ? 'El servicio no confirmó la operación de trabajo (503). El resultado es incierto: conserva este intento en memoria, consulta estado e historial vigentes y no regeneres un UUID para el mismo intento.'
+                              : 'El catálogo administrativo no está disponible temporalmente (503). No equivale a catálogo vacío.',
     securityBarrier: false,
     needsLogin: false,
     isConflict: false,

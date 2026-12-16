@@ -6,7 +6,7 @@ const ca = fs.readFileSync(0, 'utf8');
 const cert = new X509Certificate(ca);
 if (!cert.checkIP('127.0.0.1') || Date.parse(cert.validTo) <= Date.now()) process.exit(2);
 const request = https.get({
-  host: '127.0.0.1', port: 3447, path: '/login', ca, timeout: 6000,
+  host: '127.0.0.1', port: process.argv[2] === "f12" ? 3450 : 3447, path: '/login', ca, timeout: 6000,
   minVersion: 'TLSv1.2', rejectUnauthorized: true
 }, response => {
   let html = '';

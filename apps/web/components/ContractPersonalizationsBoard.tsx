@@ -19,10 +19,14 @@ import {
   BOARD_DEFAULT_SIZE,
   BOARD_PAGE_SIZES,
   BOARD_STATES,
+  buildBoardApprovalHref,
+  buildBoardBrowserQuery,
   buildBoardCommand,
+  buildBoardEditorHref,
   buildBoardFilterChips,
   buildBoardOrderDetailHref,
   buildBoardPersonalizationHref,
+  buildBoardProductionHref,
   clearBoardFilterKey,
   countActiveBoardFilters,
   countAdvancedBoardFilters,
@@ -47,6 +51,7 @@ import {
   resolveBoardRowOnDemandPolicy,
   summarizeUnitStatesList,
   UNIT_STATES,
+  type BoardBrowserState,
   type BoardPageSize,
   type BoardRowOnDemandDetail,
   type BoardSortDirection,
@@ -181,13 +186,26 @@ function RowExpandedLines({ row }: { row: BoardRow }) {
   );
 }
 
-export function ContractPersonalizationsBoard() {
-  const [draftFilters, setDraftFilters] = useState<BoardUiFilters>(EMPTY_BOARD_FILTERS);
-  const [appliedFilters, setAppliedFilters] = useState<BoardUiFilters>(EMPTY_BOARD_FILTERS);
-  const [sort, setSort] = useState<BoardSortDirection>('desc');
-  const [page, setPage] = useState<number>(1);
-  const [size, setSize] = useState<BoardPageSize>(BOARD_DEFAULT_SIZE);
-  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+export function ContractPersonalizationsBoard({
+  initialState,
+}: {
+  initialState?: BoardBrowserState;
+} = {}) {
+  const initial = initialState ?? {
+    filters: EMPTY_BOARD_FILTERS,
+    sort: 'desc' as BoardSortDirection,
+    page: 1,
+    size: BOARD_DEFAULT_SIZE,
+  };
+  const initialMountRef = useRef<BoardBrowserState>(initial);
+  const [draftFilters, setDraftFilters] = useState<BoardUiFilters>(initial.filters);
+  const [appliedFilters, setAppliedFilters] = useState<BoardUiFilters>(initial.filters);
+  const [sort, setSort] = useState<BoardSortDirection>(initial.sort);
+  const [page, setPage] = useState<number>(initial.page);
+  const [size, setSize] = useState<BoardPageSize>(initial.size);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(
+    () => countAdvancedBoardFilters(initial.filters) > 0,
+  );
 
   const [data, setData] = useState<BoardResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -244,6 +262,15 @@ export function ContractPersonalizationsBoard() {
       setPage(nextPage);
       setSize(nextSize);
       setIsLoading(true);
+      if (typeof window !== 'undefined') {
+        const qs = buildBoardBrowserQuery({
+          filters: built.normalizedFilters,
+          sort: nextSort,
+          page: nextPage,
+          size: nextSize,
+        });
+        window.history.replaceState(null, '', qs ? `/personalizaciones?${qs}` : '/personalizaciones');
+      }
 
       boardAbortRef.current?.abort();
       const controller = new AbortController();
@@ -277,7 +304,8 @@ export function ContractPersonalizationsBoard() {
   );
 
   useEffect(() => {
-    void executeBoardFetch(EMPTY_BOARD_FILTERS, 'desc', 1, BOARD_DEFAULT_SIZE);
+    const init = initialMountRef.current;
+    void executeBoardFetch(init.filters, init.sort, init.page, init.size);
     return () => {
       boardAbortRef.current?.abort();
       detailAbortRef.current?.abort();
@@ -2091,9 +2119,36 @@ export function ContractPersonalizationsBoard() {
               </Link>
               <Link
                 href={buildBoardPersonalizationHref(activeDrawerRow.sale)}
-                className="inline-flex min-h-[44px] items-center rounded-[7px] bg-[var(--accent)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+                className="inline-flex min-h-[44px] items-center rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
               >
                 Personalización e historial
+              </Link>
+              <Link
+                href={buildBoardEditorHref(
+                  activeDrawerRow.sale,
+                  buildBoardBrowserQuery({ filters: appliedFilters, sort, page, size }),
+                )}
+                className="inline-flex min-h-[44px] items-center rounded-[7px] bg-[var(--accent)] px-3.5 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]"
+              >
+                Editar instrucciones
+              </Link>
+              <Link
+                href={buildBoardApprovalHref(
+                  activeDrawerRow.sale,
+                  buildBoardBrowserQuery({ filters: appliedFilters, sort, page, size }),
+                )}
+                className="inline-flex min-h-[44px] items-center rounded-[7px] border border-[var(--accent)] bg-[var(--accent-soft)] px-3.5 text-xs font-semibold text-[var(--accent-soft-ink)] hover:border-[var(--accent-hover)]"
+              >
+                Aprobación y preparación
+              </Link>
+              <Link
+                href={buildBoardProductionHref(
+                  activeDrawerRow.sale,
+                  buildBoardBrowserQuery({ filters: appliedFilters, sort, page, size }),
+                )}
+                className="inline-flex min-h-[44px] items-center rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
+              >
+                Producción
               </Link>
             </footer>
           </div>

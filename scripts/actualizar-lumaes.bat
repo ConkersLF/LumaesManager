@@ -3,6 +3,10 @@ setlocal EnableExtensions DisableDelayedExpansion
 chcp 65001 >nul
 pushd "%~dp0.." || goto fail
 set "mode=menu"
+if /i "%~1"=="--f12-start" set "mode=f12start"
+if /i "%~1"=="--f12-check" set "mode=f12check"
+if /i "%~1"=="--f12-stop" set "mode=f12stop"
+if /i "%~1"=="--f12-update" set "mode=f12update"
 if /i "%~1"=="--verify" set "mode=verify"
 if /i "%~1"=="--update" set "mode=update"
 if /i "%~1"=="--status" set "mode=status"

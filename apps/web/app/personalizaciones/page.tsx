@@ -8,16 +8,27 @@ import { requireAdmin } from '../../lib/admin-session';
 import { isContractSalesAuthorizedServer } from '../../lib/contract-sales-server';
 import { currentAppEnv, isLabAuthorizedEnv } from '../../lib/lab-client';
 import { isMlIntegrationAuthorizedServer } from '../../lib/ml-integration-server';
+import { parseInitialBoardBrowserState } from '../../lib/personalization-board-contract';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PersonalizacionesPage() {
+export default async function PersonalizacionesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireAdmin();
   if (!isLabAuthorizedEnv()) {
     notFound();
   }
 
-  const requestHeaders = await headers();
+  const [rawSearch, requestHeaders] = await Promise.all([searchParams, headers()]);
+  const pick = (key: string): string | null => {
+    const val = rawSearch[key];
+    return typeof val === 'string' ? val : null;
+  };
+  const initialState = parseInitialBoardBrowserState(pick);
+
   const appEnv = currentAppEnv();
   const mlIntegrationEnabled = isMlIntegrationAuthorizedServer(requestHeaders);
   const contractEnabled = isContractSalesAuthorizedServer(requestHeaders);
@@ -30,7 +41,7 @@ export default async function PersonalizacionesPage() {
       variant="personalizations"
     >
       {contractEnabled ? (
-        <ContractPersonalizationsBoard />
+        <ContractPersonalizationsBoard initialState={initialState} />
       ) : (
         <section
           role="alert"
