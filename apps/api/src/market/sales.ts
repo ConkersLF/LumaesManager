@@ -9,6 +9,7 @@ import {missed} from './schemas';
 type Context=Awaited<ReturnType<Market['salesContext']>>;
 type Order=Awaited<ReturnType<Market['order']>>;
 type Tx=Pick<Database,'salesNotice'|'salesOrder'|'salesEffect'|'salesLine'|'salesCursor'|'salesShipment'|'$queryRaw'>;
+export type SalesBoundary=(tx:Tx,phase:'check'|'receive'|'reserve'|'commit'|'page',data?:{id:string;owner?:string;review?:boolean})=>Promise<void>;
 type Ticket={id:string;owner:string};
 type Notice=ReturnType<typeof missed>['notices'][number];
 type Rule={item:string;variation:string|null;ref:string;kind:'engraving'|'standard'};
@@ -102,11 +103,11 @@ export function missedGap(from:number,to:number,reference:number,previousEnd?:nu
 export class Sales {
   readonly scope:string;
   private constructor(private db:Database,private market:Market,private c:Context,
-    private rules:readonly Rule[],private hook?:Hook){this.scope=scopeOf(c)}
-  static async contract(db:Database,market:Market,rules:readonly Rule[]=[],hook?:Hook){
+    private rules:readonly Rule[],private hook?:Hook,private boundary?:SalesBoundary){this.scope=scopeOf(c)}
+  static async contract(db:Database,market:Market,rules:readonly Rule[]=[],hook?:Hook,boundary?:SalesBoundary){
     guard();
     if(!(market instanceof Market))fail('blocked');
-    return new Sales(db,market,await market.salesContext(),structuredClone(rules),hook);
+    return new Sales(db,market,await market.salesContext(),structuredClone(rules),hook,boundary);
   }
   private permit(cap:import('./network').Capability){
     this.market.permit(cap,{id:this.c.connectionId,generation:this.c.generation});
@@ -114,6 +115,7 @@ export class Sales {
   private async fence(tx:Tx){
     if(this.market.gate?.stopped)fail('blocked');
     guard();
+    await this.boundary?.(tx,'check');
     const c=this.c;
     const rows=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "MarketConnection"
       WHERE id=${c.connectionId}::uuid AND generation=${c.generation}::uuid AND "businessId"=${c.businessId}::uuid
@@ -152,7 +154,7 @@ export class Sales {
     guard();
     this.permit('receive');
     const n=missed({messages:[payload]},this.c,topic).notices[0]!;
-    return this.db.$transaction(async tx=>{await this.fence(tx);return this.save(tx,n)});
+    return this.db.$transaction(async tx=>{await this.fence(tx);const id=await this.save(tx,n);await this.boundary?.(tx,'receive',{id});return id});
   }
   async reserve(limit=20,notice?:string){
     guard();
@@ -160,10 +162,12 @@ export class Sales {
     if(!Number.isInteger(limit)||limit<1||limit>100)fail('invalid');
     return this.db.$transaction(async tx=>{
       await this.fence(tx);
-      return tx.$queryRaw<Ticket[]>`WITH ready AS (SELECT id FROM "SalesNotice" WHERE topic<>'messages' AND scope=${this.scope}
-        AND (${notice??null}::uuid IS NULL OR id=${notice??null}::uuid) AND status IN ('PENDING','LEASED') AND due<=now() ORDER BY due,id LIMIT ${limit} FOR UPDATE SKIP LOCKED)
+      const tickets=await tx.$queryRaw<Ticket[]>`WITH ready AS (SELECT id FROM "SalesNotice" WHERE topic<>'messages' AND scope=${this.scope}
+        AND (${notice??null}::uuid IS NULL OR id=${notice??null}::uuid) AND (status='PENDING' OR (status='LEASED' AND NOT ${!!this.boundary})) AND due<=now() ORDER BY due,id LIMIT ${limit} FOR UPDATE SKIP LOCKED)
         UPDATE "SalesNotice" n SET status='LEASED',owner=gen_random_uuid(),attempts=attempts+1,
         due=now()+interval '30 seconds' FROM ready WHERE n.id=ready.id RETURNING n.id,n.owner`;
+      for(const t of tickets)await this.boundary?.(tx,'reserve',t);
+      return tickets;
     });
   }
   private live(t:Ticket){return {id:t.id,owner:t.owner,scope:this.scope,status:'LEASED'}}
@@ -206,6 +210,7 @@ export class Sales {
       if(!['orders_v2','shipments'].includes(n.topic)||n.connectionId!==this.c.connectionId||n.generation!==this.c.generation||
         n.businessId!==this.c.businessId||n.application!==this.c.application||n.seller!==this.c.seller||
         n.environment!=='testing'||n.site!=='MLM'||scopeOf(await this.market.salesContext())!==this.scope)fail('stale');
+      if(this.boundary)await this.db.$transaction(tx=>this.fence(tx));
       const order=n.topic==='orders_v2'?await this.market.order(id(n.resource)):null;
       const shipment=order?null:await this.market.shipment(id(n.resource));
       const observed=new Date();
@@ -220,11 +225,13 @@ export class Sales {
         const result=order?await project(tx,this.scope,order,this.rules,observed):
           await logistics(tx,this.scope,shipment!,observed);
         if(result==='REVIEW')await tx.salesNotice.update({where:{id:n.id},data:{status:result,error:'conflict'}});
+        await this.boundary?.(tx,'commit',{...t,review:result==='REVIEW'});
         return true;
       });
       if(done)await this.hook?.('committed');
       return done;
     }catch(e){
+      if(this.boundary)throw e;
       if(this.market.gate?.stopped)return false;
       const reason=category(e);
       if(['stale','identity','invalid','blocked'].includes(reason)){
@@ -261,6 +268,7 @@ export class Sales {
     };
     try{
       if(signal?.aborted)fail('cancelled');
+      if(this.boundary)await this.db.$transaction(tx=>this.fence(tx));
       let notices:Notice[],paging,partial=false;
       if(mode==='missed'){
         const feed=await this.market.missed(topic,{limit,offset},signal);
@@ -286,6 +294,7 @@ export class Sales {
         if(signal?.aborted)fail('cancelled');
         await write(tx,{...base,offset:complete?total:offset+limit-1,lastPage:offset,total,complete,
           signatures:[...signatures,signature],gap,error:null});
+        await this.boundary?.(tx,'page');
       });
     }catch(e){
       if(category(e)!=='stale')await this.db.$transaction(async tx=>{

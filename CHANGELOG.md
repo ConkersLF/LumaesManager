@@ -1,5 +1,15 @@
 # Historial de cambios
 
+## 2026-12-17 · F13.2 · Procesamiento autónomo de ventas sintéticas
+
+Agente de ventas sintéticas, mediador privado, permisos explícitos, recibos transaccionales y extensión SQL versionada sobre las 18 migraciones existentes. Ver docs/auditoria/f13-2-procesamiento-autonomo-ventas/resumen.md.
+
+## 2026-12-16 · F13.1 · Principal operativo privado
+
+Sobre el checkpoint F12.6.1 en ebc11e8 se incorporó la identidad sales-reader para recuentos sintéticos con firma Ed25519, concesión OWNER versionada, revocación y recibos transaccionales. La extensión SQL de testing es explícita y conserva las 18 migraciones Prisma y el BAT. No ejecutar los arneses de fallo en una instalación compartida. La sesión humana no concede autoridad a una instancia de servicio.
+
+Regresión completa de 737 pruebas y 79 simulaciones. Evidencia y límites en docs/auditoria/f13-1-principal-operativo-independiente/. F10.2B permanece bloqueada. F13.2 es una propuesta pendiente de autorización. Sin activación comercial ni ejecución autónoma permanente.
+
 ## 2026-12-16 · Candidato F12.6.1
 
 Consolidación local de personalizaciones v15–18 y lanzador de Windows con Chrome. scripts/audit-f12-launch.ps1 prepara una copia desechable exclusiva y scripts/audit-f12-recovered.cjs valida lecturas administrativas tras recuperación. Mantener separado lumaf12local. La aceptación rápida no habilita comercio. F10.2B y F13 siguen pendientes. Consultar los resultados posteriores al commit en docs/auditoria/f12-6-1-checkpoint-frontend-personalizaciones cuando estén disponibles.
