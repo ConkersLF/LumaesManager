@@ -1,0 +1,668 @@
+'use strict';
+const https = require('node:https');
+const crypto = require('node:crypto');
+const { URL } = require('node:url');
+const { file, optionalFile, check, hash, db, random, loadSecrets } = require('./common.cjs');
+const { receive } = require('./receiver.cjs');
+const { states, prepareRequest, callbackRequest, coordinator, CONFIRM_TTL_SEC } = require('./oauth.cjs');
+const { startMediatorProcess, createMediator } = require('./egress.cjs');
+
+const role = process.argv[2];
+const manager = 'manager.lumaes.store';
+const apiHost = 'api.lumaes.store';
+const demoHost = 'demo.lumaes.store';
+const hook = '/webhooks/mercadolibre';
+const preparePath = '/auth/mercadolibre/prepare';
+const callback = '/auth/mercadolibre/callback';
+const home = '/integracion/mercadolibre';
+const continuePath = '/integracion/mercadolibre/continue';
+
+const HOP_BY_HOP = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+]);
+
+const headers = {
+  'cache-control': 'no-store',
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+  'strict-transport-security': 'max-age=86400',
+  'content-type': 'text/html; charset=utf-8',
+};
+
+const ERROR_LABELS = {
+  access_denied: 'Autorización cancelada por el usuario',
+  provider_error: 'Error devuelto por el proveedor externo',
+  identity_mismatch: 'Identidad devuelta incompatible con el vendedor autorizado',
+  uncertain: 'Resultado incierto en intercambio (sin reintento automático)',
+  owner_revoked: 'Revocada por el propietario',
+  stop: 'Detenida por corte de emergencia',
+};
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function presentQuarantineView(row, flow, mlMode, sameSession = true) {
+  const mode = mlMode || row.mode || states[1];
+  if (row.stopped || mode === states[0]) {
+    return {
+      title: 'Integración deshabilitada',
+      detail: row.stopped ? 'Corte de emergencia STOP activo. Egreso y OAuth bloqueados.' : 'Estado DESHABILITADO.',
+      connectDisabled: true,
+    };
+  }
+  if (!flow) {
+    return {
+      title: 'Preparación',
+      detail: 'Entorno comercial en cuarentena sin autorización vinculada. Integración deshabilitada.',
+      connectDisabled: true,
+    };
+  }
+  if (['pending', 'returned', 'exchanging'].includes(flow.status)) {
+    const suffix = !sameSession ? ' · Sesión distinta a la original' : '';
+    return {
+      title: 'Autorización puntual',
+      detail: 'Flujo puntual en curso (' + escapeHtml(flow.status) + suffix + '). Sin conexión comercial activa.',
+      connectDisabled: true,
+    };
+  }
+  if (flow.status === 'held') {
+    const validated = flow.identity_id === row.seller;
+    return {
+      title: validated ? 'Cuenta en cuarentena · Identidad validada' : 'Cuenta en cuarentena',
+      detail: validated
+        ? 'Identidad validada (' + escapeHtml(flow.identity_id) + '). Credenciales en cuarentena. Sin conexión comercial activa.'
+        : 'Credenciales en cuarentena pendientes de validación.',
+      connectDisabled: true,
+    };
+  }
+  if (flow.status === 'revoked') {
+    return {
+      title: 'Revocación',
+      detail: 'Autorización en cuarentena revocada (' + escapeHtml(ERROR_LABELS[flow.reason] || 'revocada') + '). Preparación activa.',
+      connectDisabled: true,
+    };
+  }
+  return {
+    title: 'Error',
+    detail: 'Autorización rechazada o incierta (' + escapeHtml(ERROR_LABELS[flow.reason] || 'revisar auditoría') + ').',
+    connectDisabled: true,
+  };
+}
+
+function safeEqualText(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
+function sanitizeHeadersForProxy(upstreamHeaders) {
+  const out = {};
+  for (const [k, v] of Object.entries(upstreamHeaders || {})) {
+    if (!HOP_BY_HOP.has(k.toLowerCase()) && v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+function createSyntheticTransport(egressUrl, caPem) {
+  return async function transport(url, opts) {
+    const u = new URL(egressUrl);
+    return new Promise((resolve, reject) => {
+      const payload = JSON.stringify({
+        method: opts.method,
+        url,
+        headers: opts.headers || {},
+        formBody: opts.body ? opts.body.toString() : null,
+      });
+      const req = https.request(
+        {
+          hostname: u.hostname,
+          port: Number(u.port || 443),
+          path: '/mediate',
+          method: 'POST',
+          ca: caPem,
+          servername: u.hostname,
+          headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
+          timeout: 3000,
+        },
+        res => {
+          const chunks = [];
+          res.on('data', c => chunks.push(c));
+          res.on('end', () => {
+            try {
+              const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+              if (res.statusCode !== 200) return reject(Error(body.error || 'egress_denied'));
+              resolve({
+                status: body.status,
+                redirected: false,
+                headers: { get: k => (String(k).toLowerCase() === 'content-type' ? body.contentType : null) },
+                text: async () => body.body,
+              });
+            } catch (err) {
+              reject(err);
+            }
+          });
+        },
+      );
+      req.on('error', reject);
+      req.on('timeout', () => {
+        req.destroy();
+        reject(Error('timeout'));
+      });
+      req.end(payload);
+    });
+  };
+}
+
+async function start() {
+  const mlMode = process.env.ML_MODE;
+  const syntheticHarness = process.env.ML_SYNTHETIC_OAUTH_HARNESS === 'isolated-browser-test';
+
+  check(
+    process.env.APP_ENV === 'commercial' &&
+      !process.env.FRONTEND_TEST &&
+      !process.env.SIM_BASE_URL &&
+      !process.env.SIM_KEY &&
+      !process.env.F05_SECRET &&
+      !process.env.F07_SECRET,
+  );
+
+  if (['migrate', 'guard', 'upgrade_v2', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
+    const b = loadSecrets('admin');
+    return require('./admin.cjs')(b, role);
+  }
+
+  const b = loadSecrets(role);
+  check(role === b.role);
+
+  const allowSyntheticAuth = syntheticHarness && b.lab === true && mlMode === states[2];
+  check([states[0], states[1]].includes(mlMode) || allowSyntheticAuth);
+
+  const sql = { web: 'panel', receiver: 'intake', api: 'oauth' }[role];
+  const pool = sql ? db(sql, b.password) : null;
+  if (pool) {
+    const row = (await pool.query('SELECT id,app,seller,version,lab FROM installation')).rows[0];
+    for (const k of Object.keys(row)) check(row[k] === b[k]);
+  }
+
+  let redis = null;
+  if (role === 'api') {
+    await pool.query('SELECT ticket FROM permissions LIMIT 0');
+    const Redis = require(require.resolve('ioredis', { paths: ['/workspace/apps/api'] }));
+    redis = new Redis({ host: 'redis', password: b.redis, maxRetriesPerRequest: 1, connectTimeout: 2000 });
+    redis.on('error', () => {});
+    check((await redis.ping()) === 'PONG');
+  }
+
+  const trust = {};
+  if (role === 'proxy') {
+    for (const n of ['web', 'api', 'receiver']) trust[n] = file(n);
+  }
+
+  const selfCert = file('cert');
+  const selfKey = file('key');
+  const peerCas = [selfCert];
+  const proxyPeer = optionalFile('proxy');
+  if (proxyPeer) peerCas.push(proxyPeer);
+  const webPeer = role === 'api' ? optionalFile('web') : null;
+  if (webPeer) peerCas.push(webPeer);
+  const apiPeer = role === 'web' ? optionalFile('api') : null;
+  const enforceMtls = role !== 'proxy' && proxyPeer !== null;
+
+  let oauthHarnessCfg = null;
+  if (role === 'api' && allowSyntheticAuth) {
+    const authUrl = process.env.SYNTHETIC_AUTH_URL;
+    const egressUrl = process.env.SYNTHETIC_EGRESS_URL;
+    const synthCa = optionalFile('synth_ca');
+    check(
+      typeof authUrl === 'string' &&
+        authUrl.startsWith('https://') &&
+        !authUrl.includes('mercadolibre.com.mx') &&
+        typeof egressUrl === 'string' &&
+        egressUrl.startsWith('https://') &&
+        !egressUrl.includes('api.mercadolibre.com') &&
+        synthCa,
+    );
+    oauthHarnessCfg = {
+      authUrl,
+      transport: createSyntheticTransport(egressUrl, synthCa),
+    };
+  }
+
+  function buildOAuthService(sessionSecret, csrf, instGen) {
+    if (!allowSyntheticAuth || !oauthHarnessCfg) return null;
+    const grant = {
+      mode: states[2],
+      session: sessionSecret,
+      csrf,
+      ticket: random(),
+      generation: instGen,
+      expires: Date.now() + CONFIRM_TTL_SEC * 3000,
+      seller: b.seller,
+      lab: true,
+    };
+    return {
+      grant,
+      coord: coordinator(pool, b, b.client, oauthHarnessCfg.transport, grant, redis, { authUrl: oauthHarnessCfg.authUrl }),
+    };
+  }
+
+  const grantsBySessionHash = new Map();
+
+  function callApiInternal(method, internalPath, payload) {
+    return new Promise((resolve, reject) => {
+      const data = JSON.stringify(payload || {});
+      const req = https.request(
+        {
+          hostname: 'api',
+          servername: 'api',
+          port: 8443,
+          path: internalPath,
+          method,
+          ca: apiPeer,
+          cert: selfCert,
+          key: selfKey,
+          headers: { host: 'api', 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) },
+          timeout: 4000,
+        },
+        res => {
+          const chunks = [];
+          res.on('data', c => chunks.push(c));
+          res.on('end', () => {
+            try {
+              resolve({ status: res.statusCode, data: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') });
+            } catch {
+              resolve({ status: res.statusCode, data: {} });
+            }
+          });
+        },
+      );
+      req.on('error', reject);
+      req.on('timeout', () => {
+        req.destroy();
+        reject(Error('timeout'));
+      });
+      req.end(data);
+    });
+  }
+
+  let count = 0;
+  let logins = 0;
+  setInterval(() => { count = 0; }, 1000).unref();
+  setInterval(() => { logins = 0; }, 60000).unref();
+
+  const tlsOptions = {
+    cert: selfCert,
+    key: selfKey,
+    minVersion: 'TLSv1.2',
+    requestTimeout: 10000,
+    headersTimeout: 8000,
+    ...(enforceMtls ? { requestCert: true, rejectUnauthorized: true, ca: peerCas } : {}),
+  };
+
+  const server = https.createServer(tlsOptions, async (req, res) => {
+    function send(s, body = '', extra = {}) {
+      if (!res.headersSent) {
+        res.writeHead(s, { ...headers, ...extra });
+        res.end(body);
+      }
+    }
+    try {
+      const host = req.headers.host;
+      const path = req.url;
+      const cleanPath = path.split('?')[0];
+      const method = req.method;
+      if (role !== 'proxy' && path === '/__health_probe' && method === 'GET' && host === role) {
+        return send(200, '');
+      }
+      if (role === 'proxy' && path === '/__health_probe' && method === 'GET' && host === 'proxy') {
+        return send(200, '');
+      }
+      if (++count > 300) return send(429);
+
+      if (host === demoHost) return send(404);
+
+      if (role === 'api' && host === 'api' && method === 'POST' && path.startsWith('/internal/oauth/')) {
+        if (!allowSyntheticAuth) return send(403);
+        const parts = [];
+        let len = 0;
+        for await (const c of req) {
+          len += c.length;
+          if (len > 8192) return send(413);
+          parts.push(c);
+        }
+        const body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}');
+        const inst = (await pool.query('SELECT generation,stopped,mode FROM installation WHERE id=$1', [b.id])).rows[0];
+        if (!inst || inst.stopped || inst.mode !== states[2]) return send(403, JSON.stringify({ error: 'blocked' }), { 'content-type': 'application/json' });
+
+        if (path === '/internal/oauth/start') {
+          const built = buildOAuthService(body.sessionToken, body.csrf, inst.generation);
+          grantsBySessionHash.set(hash(body.sessionToken), built.grant);
+          const started = await built.coord.begin({
+            owner: true,
+            session: body.sessionToken,
+            origin: 'https://' + manager,
+            site: 'same-origin',
+            csrf: body.csrf,
+          });
+          return send(200, JSON.stringify({ prepareUrl: started.prepareUrl, state: started.key }), { 'content-type': 'application/json' });
+        }
+        if (path === '/internal/oauth/confirm') {
+          const activeGrant = grantsBySessionHash.get(hash(body.sessionToken));
+          if (!activeGrant || activeGrant.session !== body.sessionToken || activeGrant.generation !== inst.generation) {
+            return send(403, JSON.stringify({ error: 'session_mismatch' }), { 'content-type': 'application/json' });
+          }
+          const flowRow = (
+            await pool.query("SELECT state FROM flows WHERE session_hash=$1 AND generation=$2 AND status='returned' ORDER BY created DESC LIMIT 1", [
+              hash(body.sessionToken),
+              inst.generation,
+            ])
+          ).rows[0];
+          if (!flowRow) return send(400, JSON.stringify({ error: 'no_flow' }), { 'content-type': 'application/json' });
+          const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, activeGrant, redis, { authUrl: oauthHarnessCfg.authUrl });
+          const outcome = await svc.finish(flowRow.state, body.sessionToken);
+          return send(200, JSON.stringify({ outcome }), { 'content-type': 'application/json' });
+        }
+        if (path === '/internal/oauth/revoke') {
+          const flowRow = (
+            await pool.query("SELECT state,session_hash FROM flows WHERE generation=$1 AND status IN ('pending','returned','held','uncertain','rejected') ORDER BY created DESC LIMIT 1", [
+              inst.generation,
+            ])
+          ).rows[0];
+          if (!flowRow || flowRow.session_hash !== hash(body.sessionToken)) {
+            return send(403, JSON.stringify({ error: 'session_mismatch' }), { 'content-type': 'application/json' });
+          }
+          const activeGrant = grantsBySessionHash.get(hash(body.sessionToken));
+          const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, {
+            ...(activeGrant || {}),
+            ticket: activeGrant?.ticket || random(),
+            session: body.sessionToken,
+            generation: inst.generation,
+            expires: Date.now() + 60000,
+            mode: states[2],
+            seller: b.seller,
+            lab: true,
+          }, redis, { authUrl: oauthHarnessCfg.authUrl });
+          const outcome = await svc.revoke(flowRow.state, body.sessionToken);
+          return send(200, JSON.stringify({ outcome }), { 'content-type': 'application/json' });
+        }
+        return send(404);
+      }
+
+      const target =
+        host === manager &&
+        ((path === home && method === 'GET') ||
+          (path === continuePath && method === 'GET') ||
+          (path === '/login' && method === 'POST') ||
+          (path === '/logout' && method === 'POST') ||
+          ((path === home + '/start' || path === home + '/confirm' || path === home + '/revoke') && method === 'POST'))
+          ? 'web'
+          : host === apiHost && path === hook && method === 'POST'
+            ? 'receiver'
+            : host === apiHost && method === 'GET' && (cleanPath === callback || cleanPath === preparePath)
+              ? 'api'
+              : null;
+
+      if (!target || (role !== 'proxy' && role !== target)) return send(404);
+      if (target === 'api' && path.length > 4096) return send(414);
+      if (target === 'receiver' && !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] || '')) {
+        return send(415);
+      }
+      const cl = Number(req.headers['content-length']);
+      if (Number.isFinite(cl) && cl > 8192) return send(413);
+
+      const parts = [];
+      let size = 0;
+      for await (const part of req) {
+        size += part.length;
+        if (size > 8192) return send(413);
+        parts.push(part);
+      }
+      const raw = Buffer.concat(parts);
+
+      if (role === 'proxy') {
+        const h = { host };
+        for (const k of ['accept', 'cookie', 'content-type', 'origin', 'sec-fetch-site', 'x-csrf-token']) {
+          if (req.headers[k]) h[k] = req.headers[k];
+        }
+        const out = https.request(
+          {
+            hostname: target,
+            servername: target,
+            port: 8443,
+            path,
+            method,
+            ca: trust[target],
+            cert: selfCert,
+            key: selfKey,
+            headers: h,
+            timeout: 4000,
+          },
+          r => {
+            res.writeHead(r.statusCode, sanitizeHeadersForProxy(r.headers));
+            r.pipe(res);
+          },
+        );
+        out.on('error', () => send(503));
+        out.on('timeout', () => out.destroy());
+        out.end(raw);
+        return;
+      }
+
+      if (role === 'receiver') {
+        const result = await receive(pool, raw, b);
+        return send(result.status, '', b.lab && result.ms ? { 'server-timing': 'db;dur=' + result.ms } : {});
+      }
+
+      if (role === 'api') {
+        if (!allowSyntheticAuth) {
+          const reply = cleanPath === preparePath ? await prepareRequest(req, null) : await callbackRequest(req, null);
+          return send(reply.status, '', reply.headers);
+        }
+        const inst = (await pool.query('SELECT generation,stopped,mode FROM installation WHERE id=$1', [b.id])).rows[0];
+        if (!inst || inst.stopped || inst.mode !== states[2]) {
+          const reply = cleanPath === preparePath ? await prepareRequest(req, null) : await callbackRequest(req, null);
+          return send(reply.status, '', reply.headers);
+        }
+        const reqUrl = new URL(req.url, 'https://' + apiHost);
+        const rawState = reqUrl.searchParams.get('state');
+        const flowLookup =
+          rawState && /^[\w-]{43}$/.test(rawState)
+            ? (await pool.query('SELECT session_hash FROM flows WHERE state=$1', [hash(rawState)])).rows[0]
+            : null;
+        const activeGrant = (flowLookup && grantsBySessionHash.get(flowLookup.session_hash)) || {
+          mode: states[2],
+          generation: inst.generation,
+          expires: Date.now() + 60000,
+          seller: b.seller,
+          lab: true,
+          session: 'none',
+          ticket: 'none',
+        };
+        if (activeGrant.generation !== inst.generation) {
+          const reply = cleanPath === preparePath ? await prepareRequest(req, null) : await callbackRequest(req, null);
+          return send(reply.status, '', reply.headers);
+        }
+        const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, activeGrant, redis, { authUrl: oauthHarnessCfg.authUrl });
+        const reply = cleanPath === preparePath ? await prepareRequest(req, svc) : await callbackRequest(req, svc);
+        return send(reply.status, '', reply.headers);
+      }
+
+      // role === 'web'
+      const inst = (await pool.query('SELECT stopped,mode,seller,generation FROM installation')).rows[0];
+
+      if (path === continuePath && method === 'GET') {
+        return send(
+          200,
+          '<h1>Retorno OAuth</h1><p>Regreso seguro registrado sin parámetros en URL.</p><a id="continue-panel" href="/integracion/mercadolibre">Continuar en Lumaes</a>',
+        );
+      }
+
+      if (path === '/login' && method === 'POST') {
+        if (++logins > 6) return send(429);
+        if (
+          req.headers.origin !== 'https://' + manager ||
+          req.headers['sec-fetch-site'] !== 'same-origin' ||
+          req.headers['content-type'] !== 'application/x-www-form-urlencoded'
+        ) {
+          return send(403);
+        }
+        if (inst.stopped || mlMode === states[0]) return send(403);
+        const form = new URLSearchParams(raw.toString());
+        if (
+          form.size !== 2 ||
+          form.get('user') !== 'OWNER' ||
+          !form.get('password') ||
+          !crypto.timingSafeEqual(crypto.scryptSync(form.get('password'), b.salt, 32), Buffer.from(b.digest, 'hex'))
+        ) {
+          return send(401);
+        }
+        const session = random();
+        const csrf = random();
+        await pool.query(
+          "INSERT INTO panel_sessions(digest,csrf,generation,expires) VALUES($1,$2,$3,now()+interval '15 minutes')",
+          [hash(session), csrf, inst.generation],
+        );
+        return send(303, '', {
+          'set-cookie': '__Host-owner=' + session + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=900',
+          location: home,
+        });
+      }
+
+      const matches = [...(req.headers.cookie || '').matchAll(/(?:^|; *)__Host-owner=([\w-]{43})(?:$|(?=;))/g)];
+      if (matches.length !== 1) {
+        return send(
+          401,
+          '<form action="/login" method="post"><input name="user"><input name="password" type="password"><button type="submit">Entrar</button></form>',
+          { 'referrer-policy': 'same-origin' },
+        );
+      }
+      const sessionToken = matches[0][1];
+      const sessDigest = hash(sessionToken);
+      const sessRow = (
+        await pool.query(
+          'SELECT csrf,generation,expires,revoked FROM panel_sessions WHERE digest=$1',
+          [sessDigest],
+        )
+      ).rows[0];
+      if (!sessRow || sessRow.revoked || new Date(sessRow.expires) <= new Date() || sessRow.generation !== inst.generation || inst.stopped) {
+        return send(
+          401,
+          '<form action="/login" method="post"><input name="user"><input name="password" type="password"><button type="submit">Entrar</button></form>',
+          { 'referrer-policy': 'same-origin' },
+        );
+      }
+
+      if (method === 'POST') {
+        if (req.headers.origin !== 'https://' + manager || req.headers['sec-fetch-site'] !== 'same-origin') {
+          return send(403);
+        }
+        const form = /^application\/x-www-form-urlencoded/i.test(req.headers['content-type'] || '')
+          ? new URLSearchParams(raw.toString())
+          : null;
+        const providedCsrf = req.headers['x-csrf-token'] || form?.get('csrf');
+
+        if (!allowSyntheticAuth) {
+          if (path === '/logout') {
+            // Backward compat if existing trial has no form CSRF on logout when !allowSyntheticAuth, OR require CSRF when sent:
+            if (providedCsrf && !safeEqualText(String(providedCsrf), sessRow.csrf)) return send(403);
+            await pool.query('UPDATE panel_sessions SET revoked=true WHERE digest=$1', [sessDigest]);
+            return send(303, '', {
+              'set-cookie': '__Host-owner=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+              location: home,
+            });
+          }
+          // In PREPARACION / DESHABILITADO all authorization start/confirm/revoke mutations remain blocked.
+          return send(403, 'Integración en preparación');
+        }
+
+        if (!safeEqualText(String(providedCsrf || ''), sessRow.csrf)) return send(403, 'CSRF inválido');
+
+        if (path === '/logout') {
+          await pool.query('UPDATE panel_sessions SET revoked=true WHERE digest=$1', [sessDigest]);
+          return send(303, '', {
+            'set-cookie': '__Host-owner=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+            location: home,
+          });
+        }
+
+        const actionMap = {
+          [home + '/start']: '/internal/oauth/start',
+          [home + '/confirm']: '/internal/oauth/confirm',
+          [home + '/revoke']: '/internal/oauth/revoke',
+        };
+        const upstreamPath = actionMap[path];
+        if (!upstreamPath) return send(404);
+        const reply = await callApiInternal('POST', upstreamPath, { sessionToken, csrf: sessRow.csrf });
+        if (reply.status !== 200) return send(reply.status, escapeHtml(reply.data.error || 'blocked'));
+        if (reply.data.prepareUrl) {
+          if (req.headers.accept === 'application/json' || req.headers['content-type'] === 'application/json') {
+            return send(200, JSON.stringify({ prepareUrl: reply.data.prepareUrl }), {
+              'content-type': 'application/json; charset=utf-8',
+              'referrer-policy': 'same-origin',
+            });
+          }
+          return send(303, '', { location: reply.data.prepareUrl });
+        }
+        return send(303, '', { location: home });
+      }
+
+      const flow = (
+        await pool.query('SELECT status,reason,identity_id,created,session_hash FROM flows ORDER BY created DESC LIMIT 1')
+      ).rows[0];
+      const sameSession = !flow || flow.session_hash === sessDigest;
+      const view = presentQuarantineView(inst, flow, mlMode, sameSession);
+      let controls = '<button type="button" disabled>Conectar</button>';
+      let extraCsp = {};
+      if (allowSyntheticAuth) {
+        const scriptNonce = random();
+        const csrfInput = '<input type="hidden" name="csrf" value="' + escapeHtml(sessRow.csrf) + '">';
+        extraCsp = {
+          'content-security-policy':
+            "default-src 'none'; script-src 'nonce-" + scriptNonce + "'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+        };
+        controls =
+          '<button id="btn-start" type="button">Autorizar puntual</button>' +
+          '<script nonce="' + scriptNonce + '">document.getElementById("btn-start").onclick=async()=>{const r=await fetch("/integracion/mercadolibre/start",{method:"POST",redirect:"error",headers:{"accept":"application/json","content-type":"application/json","x-csrf-token":' +
+          JSON.stringify(sessRow.csrf) +
+          '},body:"{}"});if(r.ok){const d=await r.json();location.assign(d.prepareUrl);}};</script>' +
+          (flow && flow.status === 'returned' && sameSession
+            ? '<form action="/integracion/mercadolibre/confirm" method="post">' + csrfInput + '<button id="btn-confirm" type="submit">Confirmar canje</button></form>'
+            : '') +
+          (flow && ['pending', 'returned', 'held', 'uncertain', 'rejected'].includes(flow.status) && sameSession
+            ? '<form action="/integracion/mercadolibre/revoke" method="post">' + csrfInput + '<button id="btn-revoke" type="submit">Revocar</button></form>'
+            : '') +
+          '<form action="/logout" method="post">' + csrfInput + '<button id="btn-logout" type="submit">Cerrar sesión</button></form>';
+      }
+      return send(
+        200,
+        '<h1>Mercado Libre</h1><p id="view-title">' +
+          escapeHtml(view.title) +
+          '</p><p id="view-detail">' +
+          escapeHtml(view.detail) +
+          '</p>' +
+          controls,
+        { 'referrer-policy': 'same-origin', ...extraCsp },
+      );
+    } catch {
+      send(503);
+    }
+  });
+  server.listen(8443, '0.0.0.0');
+}
+
+if (require.main === module) {
+  start().catch(() => {
+    console.error('Commercial startup refused');
+    process.exit(1);
+  });
+}
+
+module.exports = { presentQuarantineView, sanitizeHeadersForProxy, safeEqualText, createMediator, startMediatorProcess };

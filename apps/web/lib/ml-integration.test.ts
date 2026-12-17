@@ -360,3 +360,90 @@ describe('v06: aislamiento de perfil servidor (testing + fixture + web:3000)', (
     expect(isMlIntegrationAuthorizedServer(mkHeaders('web:3000'))).toBe(false);
   });
 });
+
+describe('F10.2B.2A: presentación de cuarentena comercial sin conexión activa', () => {
+  it('representa los 7 estados obligatorios manteniendo botón real deshabilitado', async () => {
+    const { getCommercialQuarantinePresentation } = await import('./ml-integration');
+    const cases = [
+      { input: { stopped: true, mode: 'PREPARACION' }, expected: 'DESHABILITADO', title: 'Integración deshabilitada' },
+      { input: { stopped: false, mode: 'DESHABILITADO' }, expected: 'DESHABILITADO', title: 'Integración deshabilitada' },
+      { input: { stopped: false, mode: 'PREPARACION', flowStatus: null }, expected: 'PREPARACION', title: 'Preparación' },
+      { input: { stopped: false, mode: 'PREPARACION', flowStatus: 'pending' as const }, expected: 'AUTORIZACION_PUNTUAL', title: 'Autorización puntual' },
+      { input: { stopped: false, mode: 'PREPARACION', flowStatus: 'held' as const, identityValidated: false }, expected: 'CUENTA_EN_CUARENTENA', title: 'Cuenta en cuarentena' },
+      { input: { stopped: false, mode: 'PREPARACION', flowStatus: 'held' as const, identityValidated: true }, expected: 'IDENTIDAD_VALIDADA', title: 'Identidad validada' },
+      { input: { stopped: false, mode: 'PREPARACION', flowStatus: 'rejected' as const, reason: 'raw leak' }, expected: 'ERROR', title: 'Error' },
+      { input: { stopped: false, mode: 'PREPARACION', flowStatus: 'revoked' as const }, expected: 'REVOCACION', title: 'Revocación' },
+    ];
+    for (const c of cases) {
+      const res = getCommercialQuarantinePresentation(c.input);
+      expect(res.state).toBe(c.expected);
+      expect(res.title).toBe(c.title);
+      expect(res.commerciallyActive).toBe(false);
+      expect(res.connectEnabled).toBe(false);
+      expect(res.description).not.toContain('raw leak');
+    }
+  });
+
+  it('valida contrato saneado del futuro monitor de consumo API distinguiendo permitidas y bloqueadas', async () => {
+    const { summarizeApiConsumption } = await import('./ml-integration');
+    const summary = summarizeApiConsumption([
+      {
+        operation: 'users_me',
+        method: 'GET',
+        normalizedPath: '/users/me',
+        at: '2026-12-17T12:00:00.000Z',
+        durationMs: 45,
+        httpStatus: 200,
+        blockReason: null,
+        component: 'oauth',
+        correlationId: 'corr-1',
+        attempt: 1,
+      },
+      {
+        operation: 'oauth_renew',
+        method: 'POST',
+        normalizedPath: '/oauth/token',
+        at: '2026-12-17T12:00:01.000Z',
+        durationMs: 1,
+        httpStatus: null,
+        blockReason: 'refresh_blocked',
+        component: 'egress_mediator',
+        correlationId: 'corr-2',
+        attempt: 1,
+      },
+      // Registros con query string o campos secretos extra deben descartarse
+      {
+        operation: 'bad',
+        method: 'GET',
+        normalizedPath: '/users/me?access_token=secret',
+        at: '2026-12-17T12:00:02.000Z',
+        durationMs: 0,
+        httpStatus: null,
+        blockReason: 'query_denied',
+        component: 'oauth',
+        correlationId: 'corr-3',
+        attempt: 1,
+      },
+      {
+        operation: 'users_me',
+        method: 'GET',
+        normalizedPath: '/users/me',
+        at: '2026-12-17T12:00:03.000Z',
+        durationMs: 10,
+        httpStatus: 200,
+        blockReason: null,
+        component: 'oauth',
+        correlationId: 'corr-4',
+        attempt: 1,
+        accessToken: 'leak',
+      },
+    ]);
+
+    expect(summary.total).toBe(2);
+    expect(summary.allowed).toBe(1);
+    expect(summary.blocked).toBe(1);
+    expect(summary.entries[0].outcome).toBe('allowed');
+    expect(summary.entries[1].outcome).toBe('blocked');
+    expect(summary.entries[1].blockReason).toBe('refresh_blocked');
+  });
+});

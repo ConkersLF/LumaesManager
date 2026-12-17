@@ -1,0 +1,187 @@
+name: lumaescommercial
+x-log: &log
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+x-node: &node
+  image: lumaescommercial:2a
+  pull_policy: never
+  user: "1000:1000"
+  read_only: true
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+  stop_grace_period: 15s
+  pids_limit: 96
+  mem_limit: 256m
+  logging: *log
+  environment:
+    APP_ENV: commercial
+    ML_MODE: PREPARACION
+  profiles: [prepare]
+  entrypoint: [node, /workspace/commercial/server.cjs]
+services:
+  provision:
+    image: lumaescommercial:2a
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: infrastructure/commercial/Dockerfile
+    user: "0:0"
+    profiles: [install]
+    network_mode: none
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    logging: *log
+    entrypoint: [node, /workspace/commercial/provision.cjs]
+    volumes:
+      - pgdata:/prior:ro
+      - pgkey:/keys/pg
+      - rediskey:/keys/redis
+      - admin:/keys/admin
+      - webkey:/keys/web
+      - proxykey:/keys/proxy
+      - apikey:/keys/api
+      - receiverkey:/keys/receiver
+      - tunnelkey:/keys/tunnel
+  postgres:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    profiles: [prepare, install]
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    logging: *log
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/bootstrap/pass
+      POSTGRES_DB: quarantine
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      TZ: UTC
+    command: ["postgres", "-c", "fsync=on", "-c", "synchronous_commit=on", "-c", "full_page_writes=on", "-c", "password_encryption=scram-sha-256"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - pgkey:/run/bootstrap:ro
+    networks: [data, inbox, paneldb]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "quarantine"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    profiles: [prepare]
+    user: redis
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *log
+    command: [redis-server, --aclfile, /run/bootstrap/users, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, noeviction]
+    networks: [cache]
+    volumes:
+      - redisdata:/data
+      - rediskey:/run/bootstrap:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping 2>&1 | grep -qE 'PONG|NOAUTH'"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *node
+    profiles: [install]
+    command: [migrate]
+    networks: [data]
+    volumes: [admin:/run/secrets:ro]
+    depends_on:
+      postgres: {condition: service_healthy}
+  web:
+    <<: *node
+    command: [web]
+    networks: [front, panel, paneldb]
+    volumes: [webkey:/run/secrets:ro]
+    depends_on:
+      api: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "/workspace/commercial/healthcheck.cjs", "web"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+  proxy:
+    <<: *node
+    command: [proxy]
+    networks: [edge, front, intake, callback]
+    volumes: [proxykey:/run/secrets:ro]
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_healthy}
+      receiver: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "/workspace/commercial/healthcheck.cjs", "proxy"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+  api:
+    <<: *node
+    command: [api]
+    networks: [panel, callback, data, cache]
+    volumes: [apikey:/run/secrets:ro]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "/workspace/commercial/healthcheck.cjs", "api"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+  receiver:
+    <<: *node
+    command: [receiver]
+    networks: [intake, inbox]
+    volumes: [receiverkey:/run/secrets:ro]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "/workspace/commercial/healthcheck.cjs", "receiver"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+  connector:
+    profiles: [future]
+    image: cloudflare/cloudflared@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    entrypoint: ["cloudflared", "--version"]
+    volumes: [../commercial/tunnel.yml:/etc/cloudflared/config.yml:ro]
+networks:
+  paneldb: {internal: true}
+  edge: {internal: true}
+  front: {internal: true}
+  intake: {internal: true}
+  callback: {internal: true}
+  panel: {internal: true}
+  data: {internal: true}
+  inbox: {internal: true}
+  cache: {internal: true}
+volumes:
+  pgdata: {}
+  redisdata: {}
+  pgkey: {}
+  rediskey: {}
+  admin: {}
+  webkey: {}
+  proxykey: {}
+  apikey: {}
+  receiverkey: {}
+  tunnelkey: {}

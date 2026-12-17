@@ -1,0 +1,15 @@
+credentials-file: /run/secrets/tunnel.json
+originRequest:
+  originServerName: proxy
+  caPool: /run/secrets/proxy.crt
+  noTLSVerify: false
+  connectTimeout: 5s
+ingress:
+  - hostname: manager.lumaes.store
+    service: https://proxy:8443
+  - hostname: api.lumaes.store
+    path: ^/(auth/mercadolibre/(prepare|callback)|webhooks/mercadolibre)$
+    service: https://proxy:8443
+  - hostname: demo.lumaes.store
+    service: http_status:404
+  - service: http_status:404

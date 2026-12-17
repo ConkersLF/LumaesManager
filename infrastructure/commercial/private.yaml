@@ -1,0 +1,34 @@
+networks:
+  edge:
+    ipam: {config: [{subnet: 10.247.142.0/28}]}
+  front:
+    ipam: {config: [{subnet: 10.247.142.16/28}]}
+  intake:
+    ipam: {config: [{subnet: 10.247.142.32/28}]}
+  callback:
+    ipam: {config: [{subnet: 10.247.142.48/28}]}
+  panel:
+    ipam: {config: [{subnet: 10.247.142.64/28}]}
+  data:
+    ipam: {config: [{subnet: 10.247.142.80/28}]}
+  inbox:
+    ipam: {config: [{subnet: 10.247.142.96/28}]}
+  cache:
+    ipam: {config: [{subnet: 10.247.142.112/28}]}
+  paneldb:
+    ipam: {config: [{subnet: 10.247.142.128/28}]}
+services:
+  probe:
+    profiles: [trial]
+    image: lumaescommercial:2a
+    pull_policy: never
+    user: "1000:1000"
+    networks: [edge, data]
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - admin:/run/secrets:ro
+      - proxykey:/trust:ro
+      - apikey:/apikey:ro
+      - ../../scripts/commercial-trial.cjs:/trial.cjs:ro
+    entrypoint: [node, /trial.cjs]

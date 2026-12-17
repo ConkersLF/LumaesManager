@@ -1,0 +1,21 @@
+# Override no invasivo para Docker Desktop en Windows / WSL2.
+# Fija subredes privadas /28 sin solapar los bloques 10.247.106-142 existentes ni el bloque 134 de lumaf12local.
+networks:
+  edge:
+    ipam: {config: [{subnet: 10.247.145.0/28}]}
+  front:
+    ipam: {config: [{subnet: 10.247.145.16/28}]}
+  intake:
+    ipam: {config: [{subnet: 10.247.145.32/28}]}
+  callback:
+    ipam: {config: [{subnet: 10.247.145.48/28}]}
+  panel:
+    ipam: {config: [{subnet: 10.247.145.64/28}]}
+  data:
+    ipam: {config: [{subnet: 10.247.145.80/28}]}
+  inbox:
+    ipam: {config: [{subnet: 10.247.145.96/28}]}
+  cache:
+    ipam: {config: [{subnet: 10.247.145.112/28}]}
+  paneldb:
+    ipam: {config: [{subnet: 10.247.145.128/28}]}

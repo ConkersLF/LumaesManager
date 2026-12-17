@@ -1,0 +1,27 @@
+# Override para activar el conector independiente Cloudflare Tunnel (lumaes-commercial) cuando el propietario
+# complete el aprovisionamiento del tunel y autorice la ventana de publicacion.
+# Nunca comparte redes con PostgreSQL, Redis, API, Web ni Receiver: solo ve proxy:8443 por edge y salida hacia Cloudflare.
+services:
+  connector:
+    profiles: [tunnel]
+    user: "65532:65532"
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+    restart: "no"
+    network_mode: !reset null
+    networks: [edge, tunnel_out]
+    entrypoint: ["cloudflared"]
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    volumes:
+      - ../commercial/tunnel.yml:/etc/cloudflared/config.yml:ro
+      - tunnelkey:/run/secrets:ro
+    depends_on:
+      proxy: {condition: service_healthy}
+networks:
+  tunnel_out:
+    internal: false
+    ipam: {config: [{subnet: 10.247.145.144/28}]}

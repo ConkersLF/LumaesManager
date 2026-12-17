@@ -671,3 +671,243 @@ export function formatIntegrationDate(
   }
   return formatMexicoDateTime(isoUtc, 'Fecha inválida');
 }
+
+export type CommercialQuarantineState =
+  | 'DESHABILITADO'
+  | 'PREPARACION'
+  | 'AUTORIZACION_PUNTUAL'
+  | 'CUENTA_EN_CUARENTENA'
+  | 'IDENTIDAD_VALIDADA'
+  | 'ERROR'
+  | 'REVOCACION';
+
+export interface CommercialQuarantinePresentation {
+  state: CommercialQuarantineState;
+  title: string;
+  badgeLabel: string;
+  tone: StatusMeta['tone'];
+  description: string;
+  commerciallyActive: false;
+  connectEnabled: false;
+}
+
+/**
+ * Presentación saneada de estados de cuarentena comercial (F10.2B.2A).
+ * Nunca expone tokens ni muestra una autorización en cuarentena como activa comercialmente.
+ */
+export function getCommercialQuarantinePresentation(input: {
+  stopped: boolean;
+  mode: string;
+  flowStatus?:
+    | 'pending'
+    | 'returned'
+    | 'exchanging'
+    | 'held'
+    | 'rejected'
+    | 'uncertain'
+    | 'revoked'
+    | null;
+  identityValidated?: boolean;
+  reason?: string | null;
+}): CommercialQuarantinePresentation {
+  if (input.stopped || input.mode === 'DESHABILITADO') {
+    return {
+      state: 'DESHABILITADO',
+      title: 'Integración deshabilitada',
+      badgeLabel: input.stopped ? 'Corte STOP activo' : 'Deshabilitada',
+      tone: 'danger',
+      description: input.stopped
+        ? 'Corte de emergencia STOP activo. Egreso, OAuth y vinculación comercial bloqueados.'
+        : 'La integración comercial permanece deshabilitada.',
+      commerciallyActive: false,
+      connectEnabled: false,
+    };
+  }
+  if (!input.flowStatus) {
+    return {
+      state: 'PREPARACION',
+      title: 'Preparación',
+      badgeLabel: 'Preparación privada',
+      tone: 'neutral',
+      description:
+        'Entorno comercial en preparación sin autorización vinculada. Botón de conexión real deshabilitado.',
+      commerciallyActive: false,
+      connectEnabled: false,
+    };
+  }
+  if (
+    input.flowStatus === 'pending' ||
+    input.flowStatus === 'returned' ||
+    input.flowStatus === 'exchanging'
+  ) {
+    return {
+      state: 'AUTORIZACION_PUNTUAL',
+      title: 'Autorización puntual',
+      badgeLabel: 'En curso',
+      tone: 'info',
+      description:
+        'Flujo puntual de autorización en cuarentena. No habilita consultas ni operaciones comerciales.',
+      commerciallyActive: false,
+      connectEnabled: false,
+    };
+  }
+  if (input.flowStatus === 'held') {
+    if (input.identityValidated) {
+      return {
+        state: 'IDENTIDAD_VALIDADA',
+        title: 'Identidad validada',
+        badgeLabel: 'En cuarentena · Identidad validada',
+        tone: 'warning',
+        description:
+          'Identidad validada contra el vendedor esperado; tokens custodiados en cuarentena sin conexión comercial activa.',
+        commerciallyActive: false,
+        connectEnabled: false,
+      };
+    }
+    return {
+      state: 'CUENTA_EN_CUARENTENA',
+      title: 'Cuenta en cuarentena',
+      badgeLabel: 'En cuarentena',
+      tone: 'warning',
+      description:
+        'Credenciales almacenadas en cuarentena; sin conexión comercial activa ni permisos de lectura.',
+      commerciallyActive: false,
+      connectEnabled: false,
+    };
+  }
+  if (input.flowStatus === 'revoked') {
+    return {
+      state: 'REVOCACION',
+      title: 'Revocación',
+      badgeLabel: 'Revocada',
+      tone: 'danger',
+      description:
+        'La autorización en cuarentena fue revocada y se eliminaron los tokens cifrados.',
+      commerciallyActive: false,
+      connectEnabled: false,
+    };
+  }
+  const safeReason = sanitizeErrorCategory(input.reason);
+  return {
+    state: 'ERROR',
+    title: 'Error',
+    badgeLabel: 'Rechazada / Incierta',
+    tone: 'danger',
+    description: safeReason
+      ? `Autorización bloqueada: ${safeReason.label}.`
+      : 'Autorización rechazada o con intercambio incierto sin reintento automático.',
+    commerciallyActive: false,
+    connectEnabled: false,
+  };
+}
+
+export interface MlApiConsumptionEntry {
+  operation: string;
+  method: 'GET' | 'POST';
+  normalizedPath: string;
+  at: string;
+  durationMs: number;
+  httpStatus: number | null;
+  blockReason: string | null;
+  component: string;
+  correlationId: string;
+  attempt: number;
+  outcome: 'allowed' | 'blocked';
+}
+
+export interface MlApiConsumptionSummary {
+  total: number;
+  allowed: number;
+  blocked: number;
+  entries: MlApiConsumptionEntry[];
+}
+
+const ALLOWED_AUDIT_KEYS = new Set<string>([
+  'operation',
+  'method',
+  'normalizedPath',
+  'at',
+  'durationMs',
+  'httpStatus',
+  'blockReason',
+  'component',
+  'correlationId',
+  'attempt',
+]);
+
+/**
+ * Valida y sanea un registro individual para el futuro monitor de consumo API
+ * dentro de `/integracion/mercadolibre`, rechazando rutas con query string o secretos.
+ */
+export function parseApiConsumptionEntry(raw: unknown): MlApiConsumptionEntry | null {
+  if (!isPlainRecord(raw)) return null;
+  if (Object.keys(raw).some((k) => !ALLOWED_AUDIT_KEYS.has(k))) return null;
+  if (
+    typeof raw.operation !== 'string' ||
+    !/^[a-z0-9_/-]{1,64}$/i.test(raw.operation) ||
+    (raw.method !== 'GET' && raw.method !== 'POST') ||
+    typeof raw.normalizedPath !== 'string' ||
+    !raw.normalizedPath.startsWith('/') ||
+    raw.normalizedPath.includes('?') ||
+    raw.normalizedPath.length > 128 ||
+    !isValidIsoUtcString(raw.at) ||
+    typeof raw.durationMs !== 'number' ||
+    !Number.isFinite(raw.durationMs) ||
+    raw.durationMs < 0 ||
+    typeof raw.component !== 'string' ||
+    !/^[a-z0-9_-]{1,32}$/i.test(raw.component) ||
+    typeof raw.correlationId !== 'string' ||
+    !/^[a-z0-9_-]{1,64}$/i.test(raw.correlationId) ||
+    typeof raw.attempt !== 'number' ||
+    !Number.isInteger(raw.attempt) ||
+    raw.attempt < 1
+  ) {
+    return null;
+  }
+  const httpStatus =
+    raw.httpStatus === null
+      ? null
+      : typeof raw.httpStatus === 'number' &&
+          Number.isInteger(raw.httpStatus) &&
+          raw.httpStatus >= 100 &&
+          raw.httpStatus <= 599
+        ? raw.httpStatus
+        : undefined;
+  if (httpStatus === undefined) return null;
+  const blockReason =
+    raw.blockReason === null
+      ? null
+      : typeof raw.blockReason === 'string' && /^[a-z0-9_-]{1,64}$/i.test(raw.blockReason)
+        ? raw.blockReason
+        : undefined;
+  if (blockReason === undefined) return null;
+
+  return {
+    operation: raw.operation,
+    method: raw.method,
+    normalizedPath: raw.normalizedPath,
+    at: raw.at,
+    durationMs: Math.round(raw.durationMs),
+    httpStatus,
+    blockReason,
+    component: raw.component,
+    correlationId: raw.correlationId,
+    attempt: raw.attempt,
+    outcome: blockReason === null && httpStatus !== null ? 'allowed' : 'blocked',
+  };
+}
+
+export function summarizeApiConsumption(items: readonly unknown[]): MlApiConsumptionSummary {
+  const entries: MlApiConsumptionEntry[] = [];
+  for (const item of items) {
+    const parsed = parseApiConsumptionEntry(item);
+    if (parsed) entries.push(parsed);
+  }
+  const allowed = entries.filter((e) => e.outcome === 'allowed').length;
+  return {
+    total: entries.length,
+    allowed,
+    blocked: entries.length - allowed,
+    entries,
+  };
+}

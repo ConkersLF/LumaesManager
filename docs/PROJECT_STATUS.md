@@ -1,5 +1,25 @@
 # Memoria operativa · 2026-11-28
 
+## 2026-12-17 · Checkpoint F10.2B prepublicación comercial
+
+Undécimo checkpoint local (`checkpoint-f10-2b-prepublicacion-comercial`) consolidando la implementación comercial en `PREPARACION` (`F10.2B.2`–`F10.2B.2B`) sobre la base `F13.1` + `F13.2` ya versionada. Cero credenciales reales, cero operaciones comerciales reales y entornos del propietario protegidos. Sin push ni publicación externa. Consultar [docs/auditoria/checkpoint-f10-2b-prepublicacion-comercial/resumen.md](auditoria/checkpoint-f10-2b-prepublicacion-comercial/resumen.md) tras el etiquetado.
+
+## 2026-12-17 · F10.2B.2B · Instalación local Windows y preparación controlada de publicación (parcial)
+
+Preparación técnica en Alternativa A completada manteniendo `ML_MODE=PREPARACION`, `market_disabled`, cero operaciones reales, volúmenes `lumaescommercial` vacíos para aprovisionamiento privado y `27` servicios del propietario intactos (`rem.lumaes.store`, `Guacamole`, `lumaf12local`, `lumaes-manager`, `lumaui102`). Verificados: cuotas `preserve()` (`UPGRADE_PRESERVE_IDENTICAL=true`, reserva canónica `176.48 MiB`), `Client Secret` diferido (`DEFERRED_PREPARACION_OK` / `DEFERRED_AUTH_BLOCKED_OK`), overrides Windows/túnel (`docker compose config=0`, `cloudflared ingress validate OK`), telemetría `lumb2aprivate` (`109.32 MiB` reposo / `122.05 MiB` carga, P95 `4.205 ms`, `BACKUP_VERIFY_OK`) y regresión completa (`42/42` Vitest · `771` pruebas, `79/79` escenarios, `results 60 0 51 0`, `14/14` Chromium OAuth y `FULL_REHYDRATE_RECOVERY_AND_HEALTH_OK`). Restan pendientes las acciones exclusivas del propietario en Cloudflare/DNS/energía y la validación pública/móvil previa autorización de ventana. Ver `docs/auditoria/f10-2b-2b-publicacion-controlada/resumen.md`.
+
+## 2026-12-17 · F10.2B.2A.1 · Auditoría técnica y prepublicación
+
+Prepublicación auditada y validada: OAuth subdominios en Chromium `14/14`, mediador de egreso separado `egress.cjs` + `api_audit`, receptor `642` avisos (`429` anti-ráfaga `missing-id`, P95 `4.961 ms`), `SECURITY DEFINER` (`commercial_ddl`), `rehydrate` en 8 volúmenes vacíos y `cloudflared ingress validate OK`. Regresión completa posterior al último cambio: `compile`, `typecheck`, `lint`, `42/42` Vitest (`768` pruebas), `79/79` escenarios, `BFF`, `check`, `probe` y UI Playwright `60/60`. `lumaaudit141` y `lumb2aprivate` detenidos con volúmenes conservados; `27` servicios del propietario intactos. Ver `docs/auditoria/f10-2b-2a-1-auditoria-prepublicacion/resumen.md`.
+
+## 2026-12-17 · F10.2B.2A · Implementación del entorno comercial
+
+Entorno comercial `lumaescommercial` implementado y validado sintéticamente (`PREPARACION`, mTLS, roles SQL, `v2.<kid>`, PKCE/cuarentena, receptor P95 `3.623 ms`, respaldo/restauración). Regresión: `765` pruebas en `42` archivos Vitest (`758` base + `7` nuevas), `79` escenarios históricos, BFF/SQL y `60/60` comprobaciones Playwright UI v01–v18 aprobadas. `18` migraciones y `f131.sql`/`f132.sql` intactos. Sin OAuth real, DNS ni publicación. Ver `docs/auditoria/f10-2b-2a-implementacion-entorno-comercial/resumen.md`.
+
+## 2026-12-17 · F10.2B.2 · Preparación comercial privada
+
+Preparación privada. 758 pruebas y 79 escenarios aprobados. Sin DNS para manager, api ni demo en la consulta local. Bloque 140 detenido. Sin OAuth real ni publicación. Ver docs/auditoria/f10-2b-2-preparacion-infraestructura-comercial/resumen.md.
+
 ## 2026-12-17 · F13.2 · Procesamiento autónomo de ventas sintéticas
 
 758/758 pruebas y 79/79 escenarios. 243 ventas sintéticas, 379 obligaciones terminadas y cinco recuperaciones. Laboratorio 139 detenido con concesiones revocadas. Sin operaciones reales. Ver docs/auditoria/f13-2-procesamiento-autonomo-ventas/resumen.md.

@@ -1,0 +1,11 @@
+# F10.2B.2 · Guía de publicación futura
+
+**No ejecutar ahora.** Faltan la composición comercial revisada y los adaptadores de producción. No apuntar DNS a la máquina de desarrollo. El archivo compose.commercial.yaml de los ejemplos es un entregable futuro, no existe como despliegue aprobado.
+
+1. Elegir host y responsable de guardia, mantenimiento, recuperación y respaldos. Confirmar disponibilidad, cuotas, puertos, firewall y espacio. Aprobar un checkpoint revisado y las imágenes inmutables.
+2. Implementar cuarentena y permisos de autorización, receptor definitivo, perfiles sin simuladores, proxy y filtros de egreso. Probar restauración cifrada, fallo de claves y límites. Dejar STOP y salida comercial denegada.
+3. Aprobar por separado host, rutas y cambios DNS. Preparar el directorio comercial vacío y las credenciales según la [guía privada](guia-configuracion-credenciales.md). Verificar que ningún volumen o red corresponda al entorno local.
+4. En el host futuro validar con `docker compose -p lumaescommercial -f compose.commercial.yaml config --quiet`. Consultar `config --services` con el mismo prefijo. Rechazar servicios adicionales. Levantar inicialmente solo postgres y redis mediante `up -d postgres redis`. Aplicar con el trabajo revisado `run --rm migrate` las 18 migraciones y únicamente las adiciones aprobadas por separado. Sin seed. Verificar base vacía, barreras y respaldos.
+5. Crear OWNER privado y comprobar sesión. Levantar internamente `up -d web api receiver proxy`. Probar por TLS privado con fixtures aislados antes de usar la base comercial. Exigir 404 en rutas ajenas, 403 sin autoridad, 503 sin persistencia y 200 después de commit para aviso válido. Prohibir exposición de puertos y destinos comerciales.
+6. Ejecutar el [procedimiento Cloudflare](configuracion-cloudflare.md) con autorización explícita. Probar manager con Chrome limpio, callback sin state rechazado, webhook inválido rechazado y ausencia de consultas sensibles en registros. Verificar rem sin alteraciones. demo solo cuando exista contenido aprobado.
+7. Registrar resultados y detenerse sin vincular. Ante fallo aplicar [corte](interruptor-emergencia.md), retirar solo rutas nuevas y preservar datos. No ejecutar down -v.

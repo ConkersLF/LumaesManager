@@ -1,0 +1,15 @@
+# F10.2B.2A.1 · Alternativas de alojamiento y preparación del servidor
+
+Comparativa técnica neutral para decisión exclusiva del propietario (sin contratación de servidores, sin gastos generados y sin modificar servicios existentes).
+
+> **Advertencia de capacidad:** La estimación base de **2 vCPU / 4 GB RAM / 20 GB SSD** cubre exclusivamente el entorno comercial inicial acotado (`PREPARACION`, cuarentena OAuth `AUTORIZACION_PUNTUAL` y recepción durable de webhooks), **no** la operación autónoma completa futura con colas `F13`, Nginx/Next.js completos ni histórico prolongado de órdenes.
+
+| Criterio | Alternativa A · Equipo local Windows actual (Docker Desktop controlado) | Alternativa B · Servidor Linux independiente (VPS o dedicado) |
+|---|---|---|
+| **Requisitos de cómputo iniciales** | 2 vCPU / 4 GB RAM asignados al stack dentro de WSL2/Docker Desktop junto al entorno del propietario (~60.93 GB imágenes totales compartidas en disco). | Mínimo **2 vCPU / 4 GB RAM / 20 GB SSD** para arranque inicial (`PREPARACION`/`AUTORIZACION_PUNTUAL`); recomendar **4 vCPU / 8 GB RAM / 40+ GB NVMe** antes de `F13`. |
+| **Redes y aislamiento** | Convive en la misma máquina física con `lumaes-manager`, `lumaf12local`, `Guacamole` y `rem.lumaes.store`; depende del aislamiento entre proyectos Compose y redes `internal: true`. **Prohibido** reutilizar el túnel `rem.lumaes.store`. | Aislamiento físico y de kernel completo frente al equipo local del propietario; UFW/firewall bloqueando todo acceso directo salvo SSH privado / túnel Cloudflare saliente. |
+| **Seguridad del sistema operativo** | En Windows, los permisos POSIX `0400`/`0600` y `uid` solo son reales dentro de los volúmenes Linux del motor Docker Desktop; reinicios manuales o actualizaciones Windows pueden interrumpir contenedores. | Linux LTS puro con cifrado de disco LUKS, usuario no privilegiado, secretos fuera de `/workspace` (`0700`/`0400`), AppArmor/seccomp y `common.cjs` verificando `st.uid` nativamente. |
+| **Almacenamiento** | Disco local compartido con caché de build Docker (`97.68 GB`); riesgo de saturación compartida de disco del host. | Volumen SSD dedicado cifrado exclusivo para `pgdata` y `notices` (`256 MiB` límite de tabla + WAL + logs rotados). |
+| **Disponibilidad** | Limitada al horario/energía/conexión residencial o de oficina del equipo Windows. Mayor latencia/pérdida en `webhooks` durante apagados. | Disponibilidad continua `24/7` con SLA de red para recibir webhooks `< 500 ms` y evitar acumulación excesiva en `missed_feeds`. |
+| **Respaldos externos** | Riesgo de quedar copia local en el mismo disco si no se exporta a medio externo cifrado; `os.umask` en Windows tiene alcance limitado. | Cron controlado cifrando mediante `operator.py backup` hacia almacenamiento externo independiente del proveedor (S3/B2 cifrado del propietario u otro nodo). |
+| **Limitaciones y recomendación** | Útil únicamente como transición temporal verificada bajo supervisión directa del propietario. | **Recomendada** para publicación comercial continua y previo a `F10.2B.3`. |

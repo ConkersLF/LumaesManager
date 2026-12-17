@@ -1,0 +1,11 @@
+# F10.2B.2 · Preparación OAuth
+
+[Autenticación oficial](https://developers.mercadolibre.com.mx/es_ar/autenticacion-y-autorizacion) describe Authorization Code y PKCE. El [SDK de Mercado Libre](https://github.com/mercadolibre/golang-sdk/blob/master/sdk/meli.go) identifica auth.mercadolibre.com.mx para MLM. Destino previsto https://auth.mercadolibre.com.mx/authorization. Los ejemplos de la guía usan otros países. Reconfirmar vigencia del host mexicano en DevCenter antes de habilitar la navegación. No se abrió esa URL.
+
+apps/api/src/oauth.ts está acotado a fixtures, usa retorno interno, state aleatorio, TTL 600 s, nonce, verifier derivado con HMAC, desafío SHA-256 base64url y consumo atómico Redis. apps/api/src/market/client.ts fija https://api.lumaes.store/auth/mercadolibre/callback y forma el canje. market/operations.ts usa dominios .test, cookie de flujo y confirmación posterior. No cambiar solo el hostname.
+
+Para una fase autorizada, OWNER autenticado inicia POST protegido. Servidor crea state y verifier únicos ligados a sesión, aplicación, vendedor esperado, generación y retorno. Persistir solo huella de state y datos protegidos con TTL. Redirigir con response_type code, client_id, redirect_uri exacta, state, code_challenge y code_challenge_method S256. En callback admitir una sola combinación de state y code o error. Validar cookie efímera y consumir una vez. Redirigir a página limpia fija sin propagar parámetros. Revalidar la misma sesión mediante confirmación en manager.
+
+Canjear únicamente desde backend mediante POST de formulario a https://api.mercadolibre.com/oauth/token con grant_type authorization_code, identificadores de cliente, secreto, código, verifier y retorno exacto. Validar respuesta, mantener cifrada en cuarentena y cotejar GET /users/me con el vendedor previamente autorizado como texto. Ante discrepancia no activar conexión. Mostrar estado saneado. No repetir un canje incierto. Renovación futura bajo reserva y versión únicas con sustitución atómica del par, sin cron inicial.
+
+market_disabled exige kind contract. Proponer almacenamiento separado para autorización en cuarentena, inaccesible a workers, con permiso de un solo uso para canje e identidad. Requiere revisión SQL y pruebas propias. No se creó ni se relajó el esquema.

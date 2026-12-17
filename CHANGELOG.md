@@ -1,5 +1,25 @@
 # Historial de cambios
 
+## 2026-12-17 · Checkpoint F10.2B prepublicación comercial (`checkpoint-f10-2b-prepublicacion-comercial`)
+
+Consolidación local del entorno comercial independiente (`infrastructure/commercial/*`, `infrastructure/docker/compose.commercial*.yaml`, `scripts/commercial-*`, `apps/api/test/commercial-environment.test.ts`, adaptadores `apps/web/lib/ml-integration.ts`) y auditorías `F10.2B.2` a `F10.2B.2B` conservando íntegramente `F13.1` y `F13.2` (`HEAD 69273a0f`), `18` migraciones Prisma, `f131.sql`/`f132.sql`, `ML_MODE=PREPARACION` y `market_disabled`. Consultar identificadores y evidencias posteriores al commit en `docs/auditoria/checkpoint-f10-2b-prepublicacion-comercial/`.
+
+## 2026-12-17 · F10.2B.2B · Instalación local Windows y preparación controlada de publicación (estado parcial)
+
+Se completó la preparación ejecutable de la Alternativa A en Windows 11 Pro / Docker Desktop sin publicar servicios externos ni iniciar OAuth real (`ML_MODE=PREPARACION`, `market_disabled`, volúmenes `lumaescommercial` vírgenes para credenciales reales del propietario): se corrigieron las cuotas independientes de `preserve()` en [schema.sql](file:///D:/Desarrollo/LumaesManager/infrastructure/commercial/schema.sql) y [guard_v2.sql](file:///D:/Desarrollo/LumaesManager/infrastructure/commercial/guard_v2.sql) (`missing-id <= 20 000`, `variant <= 45 000`, reserva canónica real `176.48 MiB`), se agregó soporte seguro de `Client Secret` diferido hasta `F10.2B.3` y exportación exclusiva de `proxy.crt`/`tunnel.json` (`65532:65532 0400`) en [provision.cjs](file:///D:/Desarrollo/LumaesManager/infrastructure/commercial/provision.cjs) y [common.cjs](file:///D:/Desarrollo/LumaesManager/infrastructure/commercial/common.cjs), se crearon los overrides [compose.commercial.windows.yaml](file:///D:/Desarrollo/LumaesManager/infrastructure/docker/compose.commercial.windows.yaml) y [compose.commercial.tunnel.yaml](file:///D:/Desarrollo/LumaesManager/infrastructure/docker/compose.commercial.tunnel.yaml) junto a los asistentes privados Windows (`scripts/commercial-{provision,backup,control,host-inventory,quota-test}.ps1`), se midió consumo/latencia en `lumb2aprivate` y se aprobó regresión completa (`42/42` Vitest / `771/771`, `79/79` escenarios, `60` visuales, `14/14` Chromium OAuth, `FULL_REHYDRATE_RECOVERY_AND_HEALTH_OK`). Pendiente de acciones presenciales del propietario en Cloudflare/DNS/energía y validación externa autorizada. Ver `docs/auditoria/f10-2b-2b-publicacion-controlada/resumen.md`.
+
+## 2026-12-17 · F10.2B.2A.1 · Auditoría técnica y cierre de impedimentos de prepublicación
+
+Se resolvió OAuth PKCE entre subdominios (`GET /auth/mercadolibre/prepare`, `__Host-flow`, `/integracion/mercadolibre/continue`, `Referrer-Policy: same-origin` en panel HTML, `accept` en proxy y `fetch` con CSP nonce; 14/14 escenarios aprobados en Headless Chromium real), se incorporó el mediador de egreso y auditoría API (`infrastructure/commercial/egress.cjs`, tabla `api_audit` y contratos `MlApiConsumptionSummary` en `apps/web/lib/ml-integration.ts`), se reforzó el receptor contra saturación `missing-id`/`variant` (`429`), `healthcheck.cjs` mTLS, recuperación integral `provision restore` / `rehydrate` y validación offline de `tunnel.yml`, manteniendo `PREPARACION`, `market_disabled` y cero operaciones reales. Ver `docs/auditoria/f10-2b-2a-1-auditoria-prepublicacion/resumen.md`.
+
+## 2026-12-17 · F10.2B.2A · Implementación del entorno comercial
+
+Se completó y endureció el entorno comercial aislado (`infrastructure/docker/compose.commercial.yaml`, `infrastructure/commercial/*`), custodia AES-256-GCM versionada (`v2.<kid>`), cuarentena OAuth/PKCE, receptor durable de notificaciones, proxy HTTPS con mTLS, roles SQL limitados, respaldo cifrado y presentación UI mínima (`apps/web/lib/ml-integration.ts`, `apps/api/test/commercial-environment.test.ts`), manteniendo `PREPARACION`, `market_disabled` y `0` operaciones reales. Ver `docs/auditoria/f10-2b-2a-implementacion-entorno-comercial/resumen.md`.
+
+## 2026-12-17 · F10.2B.2 · Preparación comercial privada
+
+Se añadió scripts/b2-trial.cjs para ensayo HTTPS privado con PostgreSQL y se documentaron publicación, custodia y controles de acceso. Ver docs/auditoria/f10-2b-2-preparacion-infraestructura-comercial/resumen.md.
+
 ## 2026-12-17 · F13.2 · Procesamiento autónomo de ventas sintéticas
 
 Agente de ventas sintéticas, mediador privado, permisos explícitos, recibos transaccionales y extensión SQL versionada sobre las 18 migraciones existentes. Ver docs/auditoria/f13-2-procesamiento-autonomo-ventas/resumen.md.

@@ -1,5 +1,25 @@
 # Transferencia al siguiente agente
 
+## 2026-12-17 · Checkpoint F10.2B prepublicación comercial
+
+Checkpoint `checkpoint-f10-2b-prepublicacion-comercial` consolidado localmente sin `git push` ni inicio de publicación Cloudflare ni `F10.2B.3`. Quedan pendientes exclusivamente las acciones presenciales del propietario definidas en `docs/auditoria/f10-2b-2b-publicacion-controlada/guia-propietario.md` (`powercfg`, aprovisionamiento `lumaescommercial`, respaldo externo, creación del túnel `lumaes-commercial` y validación externa autorizada). Conservar `rem.lumaes.store`, `Guacamole`, `lumaf12local` y `market_disabled` intactos. Ver `docs/auditoria/checkpoint-f10-2b-prepublicacion-controlada/pendientes.md`.
+
+## 2026-12-17 · F10.2B.2B · Instalación local Windows y preparación controlada de publicación (parcial)
+
+Preparación comercial Windows/Docker lista sin haber publicado ni iniciado el túnel `lumaes-commercial` fuera del equipo. Quedan pendientes exclusivamente acciones del propietario: revisar `powercfg` AC (`3 h` actual), ejecutar `scripts/commercial-provision.ps1` (con `Client Secret` diferido `[S]`) y `scripts/commercial-backup.ps1` hacia almacenamiento cifrado externo, crear túnel `lumaes-commercial` en Cloudflare Zero Trust (`InstallTunnelJson`), configurar CNAME `manager`/`api`, Access + MFA + Bypass OAuth/webhook + WAF IP Rate Limit, arrancar `TunnelUp` y validar externamente en escritorio y móvil dentro de `ML_MODE=PREPARACION`. No iniciar **F10.2B.3** ni **F13.3** hasta completar dichas comprobaciones y recibir autorización expresa. Mantener intactos `rem.lumaes.store`, `Guacamole`, `lumaf12local` y `market_disabled`. Ver `docs/auditoria/f10-2b-2b-publicacion-controlada/guia-propietario.md` y `docs/auditoria/f10-2b-2b-publicacion-controlada/handoff-f10-2b-3.md`.
+
+## 2026-12-17 · F10.2B.2A.1 · Auditoría técnica y prepublicación
+
+Auditoría y correcciones de prepublicación concluidas y verificadas en Chromium real y contenedores aislados. Impedimentos técnicos cerrados; permanecen pendientes exclusivamente decisiones del propietario (Alternativa A vs B de alojamiento, política de respaldos fuera del host, publicación del túnel Cloudflare independiente y entrada privada de credenciales). No iniciar F10.2B.2B, F10.2B.3 ni F13.3 sin autorización expresa. Mantener `ML_MODE=PREPARACION`, `market_disabled` y `rem.lumaes.store` / `lumaf12local` / `Guacamole` intactos. Ver `docs/auditoria/f10-2b-2a-1-auditoria-prepublicacion/handoff-f10-2b-2b.md`.
+
+## 2026-12-17 · F10.2B.2A · Implementación del entorno comercial
+
+F10.2B.2A completada y detenida en espera de revisión del propietario. No iniciar F10.2B.2B (publicación), F10.2B.3 (vinculación real) ni F13.3 sin autorización expresa. Mantener `ML_MODE=PREPARACION`, `market_disabled`, secretos privados ausentes y `rem.lumaes.store` / `lumaf12local` / `Guacamole` intactos. Ver `docs/auditoria/f10-2b-2a-implementacion-entorno-comercial/handoff-f10-2b-2b-publicacion.md`.
+
+## 2026-12-17 · F10.2B.2 · Preparación comercial privada
+
+No iniciar F10.2B.3 ni F13.3. Revisar pendientes de cuarentena, receptor, proxy y custodia antes de solicitar aprobación independiente para publicar y vincular. Conservar market_disabled. Ver docs/auditoria/f10-2b-2-preparacion-infraestructura-comercial/resumen.md.
+
 ## 2026-12-17 · F13.2 · Procesamiento autónomo de ventas sintéticas
 
 Conservar F13.1 y F13.2 locales y los volúmenes de auditoría. Revisar pendientes y handoff antes de cualquier autorización. F13.3 y F10.2B siguen bloqueadas. Mantener market_disabled. Ver docs/auditoria/f13-2-procesamiento-autonomo-ventas/resumen.md.
