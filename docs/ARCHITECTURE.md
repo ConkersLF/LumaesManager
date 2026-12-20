@@ -1,5 +1,12 @@
 # Arquitectura del sistema
 
+## Actualización vigente · Post-recuperación (2026-12-20)
+
+El sistema mantiene una separación física y lógica estricta entre dos superficies de ejecución:
+
+1. **Aplicación principal y laboratorio sintético (`apps/web`, `apps/api`, `apps/worker`, `packages/*`):** monolito modular con `18` migraciones Prisma en `lumaes_test` y extensiones SQL aditivas (`f131.sql` para `sales-reader`, `f132.sql` para procesamiento autónomo sintético y `f1371a.sql` para `public."ApiUsageAudit"` con rol de solo lectura `lumaes_audit_ro`). Opera exclusivamente con `APP_ENV=testing` / `development` y `ML_MODE=disabled` (WireMock + `oauthfake`).
+2. **Entorno comercial mínimo aislado (`infrastructure/commercial/`, `infrastructure/docker/compose.commercial*.yaml`):** servicios dedicados (`web`, `proxy` mTLS, `api`, `receiver`, `postgres` `quarantine`, `redis`, `connector` Cloudflare Tunnel y mediador `egress` opcional bajo `guard_v2.sql`/`guard_v3.sql`), redes `internal: true` y cero puertos publicados al host. El conector de `lumaes-commercial` dirige el tráfico al proxy por TLS. Solo el panel y las rutas de API definidas en [tunnel.yml](../infrastructure/commercial/tunnel.yml) se envían al origen. El mediador de egreso está inactivo.
+
 ## Actualización vigente · Fase 3
 
 El perfil local de simulación añade WireMock a la red interna y extiende el puente de loopback. Un proceso efímero ejecutado en api configura escenarios y emite avisos al controlador técnico. El adaptador .mts está en packages/integrations/mercadolibre. Dominio y worker conservan sus límites. [Escenarios](SIMULATION_SCENARIOS.md).

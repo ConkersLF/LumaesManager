@@ -1,5 +1,12 @@
 # Seguridad desde el diseño
 
+## Actualización vigente · Post-recuperación (2026-12-20)
+
+Controles verificados e incorporados sobre la base F3 hasta `F10.2B.3B.3B` y `F13.7.1A`:
+- **Panel administrativo (`F04`–`F13.7.1A`):** autenticación Argon2id, sesiones opacas con cookie `HttpOnly`/`Secure`/`SameSite`, barrera anti-suplantación en BFF/Fastify, validación estricta en runtime (`@lumaes/contracts`) y rol SQL de solo lectura `lumaes_audit_ro` (`SET TRANSACTION READ ONLY` + `SET LOCAL ROLE`).
+- **Entorno comercial aislado (`infrastructure/commercial/`):** cifrado AES-256-GCM versionado (`v2.<kid>`), mTLS interno entre `proxy`/`web`/`api`/`receiver`/`egress`, mediador de egreso fail-closed (`egress.cjs`) con `consume_egress_call` (`SECURITY DEFINER`), validación estricta de scopes (`scope-policy.cjs` manteniendo rechazo `scope_unexpected` para cualquier token fuera de `read`/`write`/`offline_access`) y controles POSIX verificados en `--tmpfs` (`verify-provision.test.cjs`).
+- Las dos claves quedaron fuera del repositorio, en C con acceso exclusivo del propietario. El respaldo cifrado del 20 de diciembre se verificó al crearlo y desde disco. Se conservan la copia histórica del 17 y el bundle Git. Se retiró el TAR temporal. Falta guardar las claves fuera del equipo en un medio cifrado separado. Mantener las credenciales del túnel fuera del repositorio y separadas del respaldo. Las exclusiones de [.gitignore](../.gitignore) son una protección adicional. Revisar siempre el índice antes de confirmar cambios.
+
 ## Actualización vigente · Fase 3
 
 F3 comprueba ambiente y destino exacto http://wiremock:8080, usa redirect:error y rechaza modo real. El receptor exige una llave aleatoria por ambiente en archivos excluidos de Git. El journal administrativo se limita al host local de desarrollo y conserva hasta 2000 solicitudes sintéticas. En testing se eliminan los puertos del host. WireMock rechaza APP_ENV=production.

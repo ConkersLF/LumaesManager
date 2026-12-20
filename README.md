@@ -1,5 +1,13 @@
 # Lumaes Manager
 
+## Actualización vigente · Post-recuperación (2026-12-20)
+
+Plataforma administrativa en monolito modular (`apps/web`, `apps/api`, `apps/worker`) para operación de grabado láser y futura integración controlada con Mercado Libre México, acompañada del entorno comercial aislado en `infrastructure/commercial/`. La base recuperada en `b5e29a8` incorpora hasta el monitor informativo de consumo API (`F13.7.1A`) en ambiente sintético (`ML_MODE=disabled`, `lumaes_test`, `18` migraciones Prisma) y el bloqueo de seguridad `NO-GO` de `F10.2B.3B.3B`.
+
+- **Pruebas privadas locales:** `lumaui102` opera en `https://127.0.0.1:3447/login` mediante `scripts/actualizar-lumaes.bat` (requiere PowerShell 7 / `pwsh.exe` instalado en Windows para el lanzador interactivo; en PowerShell 5.1 directo usar `pnpm.cmd` en lugar de `pnpm.ps1` cuando `ExecutionPolicy` esté `Undefined`). `lumaf12local` sigue pendiente de reconstrucción.
+- [Panel comercial](https://manager.lumaes.store/integracion/mercadolibre) · El entorno comercial `lumaescommercial` funciona en `PREPARACION` con siete contenedores, sin puertos publicados en Windows, sin autorización vinculada y con el Client Secret diferido. La raíz del dominio devuelve 404 por diseño. El panel requiere Cloudflare Access y autenticación OWNER.
+- **Documentación operativa actualizada:** consultar [estado](docs/PROJECT_STATUS.md), [transferencia](docs/HANDOFF.md), [roadmap](docs/ROADMAP.md) y [desarrollo](docs/DEVELOPMENT.md).
+
 ## Actualización vigente · Fase 3
 
 El simulador local ya está disponible. Desde la raíz: `node scripts/simulator.mjs start`, `node scripts/simulator.mjs run B` y `node scripts/simulator.mjs status`. El host de desarrollo expone http://127.0.0.1:8085/sim/info. [Escenarios y resultados](docs/SIMULATION_SCENARIOS.md).

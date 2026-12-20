@@ -1,5 +1,12 @@
 # Roadmap y puertas de fase
 
+## Estado vigente · Post-recuperación (2026-12-20)
+
+Tras la consolidación hasta `b5e29a8` y la recuperación posterior al formateo de Windows:
+- **Completadas en simulación privada (`ML_MODE=disabled`, `lumaes_test`):** `F0`–`F10` (`F10.1`), `F10.2A` (`10.2A.1`–`10.2A.2`), `F11.1`–`F11.5.1`, `F12.1`–`F12.6.1` (`F12.6A`), `F13.1`, `F13.2` y `F13.7.1A` (monitor informativo de consumo API en `lumaes_test`). `lumaui102`, `lumaaudit155` y `lumaes-manager-test-f03` están recuperados en Docker; `lumaf12local`, `lumareg102` y `lumaes-manager` requieren reconstrucción en Docker.
+- **Pista comercial aislada (`lumaescommercial`):** implementadas en código y validadas previamente `F10.2B.2`–`F10.2B.3A.1` (`checkpoint-f10-2b-prepublicacion-comercial` en `d663daf`), `F10.2B.3B.2A` y `F10.2B.3B.3A` (`scope-policy.cjs`). El entorno comercial `lumaescommercial` funciona en `PREPARACION` con siete contenedores, sin puertos publicados en Windows, sin autorización vinculada y con el Client Secret diferido.
+- El propietario confirmó la revocación anterior. Mantener `F10.2B.3B.3B` en **NO-GO** y bloqueadas `F10.2B.3B.3C`, `F10.2B.3B.4`, `F10.2B.4` y `F13.3` hasta confirmar los permisos granulares con evidencia oficial y obtener autorización expresa. En Mercado Libre Developers, Productos → Autenticación y autorización → Lumaes Manager, el formulario impidió avanzar porque exige certificación del Developer Partner Program. No se envió la consulta ni se creó un ticket.
+
 ## F10.2A · 2026-12-13
 
 [Preparación frontend](auditoria/f10-2a-preparacion-frontend/resumen.md) concluida en testing privado con cuatro consultas de lectura, 395 pruebas y 79 escenarios aprobados. [Arranque para Antigravity](auditoria/f10-2a-preparacion-frontend/guia-entorno-antigravity.md). Backend en pausa. El diseño v07 queda pendiente de autorización. Sin conexión comercial ni cambios visuales.

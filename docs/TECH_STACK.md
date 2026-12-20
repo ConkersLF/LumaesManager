@@ -1,5 +1,12 @@
 # Selección tecnológica y compatibilidad
 
+## Actualización vigente · Post-recuperación (2026-12-20)
+
+Inventario observado en la estación Windows tras la reinstalación del 20 de diciembre de 2026:
+- **Runtime y gestores:** Node.js `v24.22.3`, `pnpm.cmd 10.34.9`, `npm.cmd 11.19.1` (nota: en Windows PowerShell 5.1 sin `ExecutionPolicy` habilitada para scripts locales, invocar `pnpm.cmd` en lugar de `pnpm` / `pnpm.ps1`).
+- **Contenedores y WSL 2:** Docker Desktop `4.103.0` (`249122`), Docker Engine `29.10.2`, CLI `29.10.2`, WSL `2` (`docker-desktop` `Running`). El entorno comercial utiliza `lumaescommercial:2a` y el conector fijado por digest en Compose. El conector de Guacamole es independiente.
+- **Herramientas reservadas ya integradas en contenedores de prueba:** Playwright (`playwright-core@1.57.0`) y Chromium headless en `infrastructure/docker/Dockerfile.monitor`, WireMock `3.13.2` y `cloudflare/cloudflared` (por digest). PowerShell 7 (`pwsh.exe`) no figura preinstalado en el sistema operativo reinstalado; su instalación queda sujeta a autorización del propietario si se utiliza `scripts/actualizar-lumaes.bat`.
+
 ## Actualización vigente · Fase 3
 
 WireMock 3.13.2, imagen oficial fijada por digest. El generador usa JavaScript ESM y el adaptador TypeScript se ejecuta con el soporte nativo de Node 24. Se reutilizan NestJS, Prisma y BullMQ ya instalados. [Estado en WireMock](https://wiremock.org/docs/stateful-behaviour/).

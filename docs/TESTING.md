@@ -1,5 +1,15 @@
 # Estrategia de pruebas
 
+## Actualización vigente · Post-recuperación (2026-12-20)
+
+La verificación actual sobre entorno privado de testing (`lumaaudit155`, `lumaui102`, `lumaes-manager-test-f03`) abarca:
+- **Compilación y análisis estático:** `pnpm build` (`@lumaes/database generate` sobre `18` migraciones Prisma + `7` paquetes), `pnpm typecheck` y `pnpm lint` (`0` errores).
+- **Suite Vitest (`44` archivos / `811` pruebas):** `vitest run --exclude infrastructure/commercial/verify-provision.test.cjs --no-file-parallelism` contra PostgreSQL y Redis de testing (`lumaes_test`), incluyendo pruebas de contratos comerciales (`commercial-environment.test.ts`), procesamiento sintético (`F13.1`/`F13.2`) y monitor de consumo (`api-usage.test.ts`, `api-usage-monitor.test.ts`).
+- **Laboratorio y concurrencia:** `node /lab/lab.mjs test` (`79` escenarios WireMock) y `scripts/monitor.cjs` (OAuth entre sitios en Chromium y ensayo de concurrencia de `60` efectos sintéticos).
+- **Interfaz y borde TLS:** `scripts/f12-visual.cjs` (`60` comprobaciones en Chromium `1366x768` y `390x844`, claro/oscuro) y comprobaciones `503 unavailable` ante caída controlada de `api`.
+- **Controles POSIX comerciales:** `infrastructure/commercial/verify-provision.test.cjs` (`13` comprobaciones ejecutadas en contenedor desechable `--network none` con `--tmpfs`).
+- **Validación comercial posterior** · `VerifyClosed` comprobó PREPARACION y cero puertos publicados. Sin sesión, el panel redirigió a Access (302). El propietario confirmó la vista de preparación tras autenticarse. Las raíces del panel y de la API devuelven 404 tras pasar los controles aplicables. No se inició OAuth.
+
 ## Actualización vigente · Fase 3
 
 El comando `node scripts/simulator.mjs --testing test` ejecuta el catálogo de 74 escenarios contra WireMock y Nest. El comando de regresión de F2 mantiene sus 10 pruebas. Ver [evidencia y limitaciones](SIMULATION_SCENARIOS.md).

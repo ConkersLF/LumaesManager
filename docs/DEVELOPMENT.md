@@ -1,5 +1,13 @@
 # Entorno y procedimiento
 
+## Actualización vigente · Post-recuperación (2026-12-20)
+
+- **Prerrequisito de unidad `D:`:** desbloquear BitLocker en la unidad `D:` antes de iniciar Docker Desktop; de lo contrario los montajes desde Windows (como `infrastructure/docker/init.sql`) fallan o se montan como directorios vacíos.
+- **Invocación en PowerShell 5.1:** si la política de ejecución de scripts está en `Undefined`, invocar `pnpm.cmd` en lugar de `pnpm`. Para `scripts/actualizar-lumaes.bat`, `scripts/lumaes-local.ps1` requiere PowerShell 7 (`pwsh.exe`).
+- **Estado de entornos privados propios tras recuperación:** `lumaui102` activo (`127.0.0.1:3447`, `lumaes_test` con `f1371a.sql` y `54` pedidos sintéticos), `lumaaudit155` y `lumaes-manager-test-f03` recuperados y detenidos en reposo; `lumaf12local`, `lumareg102` y `lumaes-manager` pendientes de reconstrucción Docker (no recrear sin autorización y plan de custodia).
+- **Comercial** · Primero comprobar Docker y la unidad D desbloqueada. Ejecutar desde la raíz `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/commercial-control.ps1 -Action VerifyClosed`. No repetir el aprovisionamiento para reiniciar. Abrir el [Panel comercial](https://manager.lumaes.store/integracion/mercadolibre) y comprobar que Conectar siga deshabilitado.
+- **Proyectos Docker ajenos protegidos en la estación actual:** `postgresql` (`postgres18` en `127.0.0.1:5433`, `pgadmin` en `9991`), `jboss` (`jboss81` en `8091`/`9990`, `postgres_waiter`) y `guacamole` (`guacamole` en `9992`, `guacamole-db`, `guacd`, `cloudflared` para `rem.lumaes.store`). Prohibido detenerlos o alterar sus volúmenes y redes.
+
 ## Actualización vigente · Fase 3
 
 El script multiplataforma `node scripts/simulator.mjs` (también `pnpm sim`) controla el laboratorio. Usar --testing antes de la acción para aislar volúmenes y credenciales. [Instrucciones](SIMULATION_SCENARIOS.md).
