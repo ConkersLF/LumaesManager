@@ -2,6 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { IntegrationMonitorTab } from '../lib/integration-monitor';
+import { ApiUsageMonitorClient } from './ApiUsageMonitorClient';
 import { ContractAutomationsView } from './ContractAutomationsView';
 import { IntegrationMonitorClient } from './IntegrationMonitorClient';
 import { MercadoLibreIntegrationClient } from './MercadoLibreIntegrationClient';
@@ -24,12 +25,17 @@ export function MercadoLibreIntegrationHub({
   const [automationsLoading, setAutomationsLoading] = useState<boolean>(
     initialTab === 'automations' && contractMonitorEnabled,
   );
+  const [apiUsageLoading, setApiUsageLoading] = useState<boolean>(
+    initialTab === 'apiUsage' && contractMonitorEnabled,
+  );
   const [monitorRefreshSignal, setMonitorRefreshSignal] = useState<number>(0);
   const [automationsRefreshSignal, setAutomationsRefreshSignal] = useState<number>(0);
+  const [apiUsageRefreshSignal, setApiUsageRefreshSignal] = useState<number>(0);
 
   const connectionTabRef = useRef<HTMLButtonElement | null>(null);
   const monitorTabRef = useRef<HTMLButtonElement | null>(null);
   const automationsTabRef = useRef<HTMLButtonElement | null>(null);
+  const apiUsageTabRef = useRef<HTMLButtonElement | null>(null);
 
   function selectTab(next: IntegrationMonitorTab) {
     if (next === activeTab) return;
@@ -39,7 +45,9 @@ export function MercadoLibreIntegrationHub({
         ? 'monitoreo'
         : next === 'automations'
           ? 'automatizaciones'
-          : 'conexion';
+          : next === 'apiUsage'
+            ? 'consumo'
+            : 'conexion';
     window.history.replaceState(
       null,
       '',
@@ -48,7 +56,7 @@ export function MercadoLibreIntegrationHub({
   }
 
   function handleTabKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const order: IntegrationMonitorTab[] = ['connection', 'monitor', 'automations'];
+    const order: IntegrationMonitorTab[] = ['connection', 'monitor', 'automations', 'apiUsage'];
     const currentIdx = order.indexOf(activeTab);
     let nextTab: IntegrationMonitorTab | null = null;
 
@@ -59,7 +67,7 @@ export function MercadoLibreIntegrationHub({
     } else if (e.key === 'Home') {
       nextTab = 'connection';
     } else if (e.key === 'End') {
-      nextTab = 'automations';
+      nextTab = 'apiUsage';
     }
 
     if (!nextTab) return;
@@ -69,22 +77,31 @@ export function MercadoLibreIntegrationHub({
       connectionTabRef.current?.focus();
     } else if (nextTab === 'monitor') {
       monitorTabRef.current?.focus();
-    } else {
+    } else if (nextTab === 'automations') {
       automationsTabRef.current?.focus();
+    } else {
+      apiUsageTabRef.current?.focus();
     }
   }
 
   const showRefreshButton =
-    (activeTab === 'monitor' || activeTab === 'automations') && contractMonitorEnabled;
+    (activeTab === 'monitor' || activeTab === 'automations' || activeTab === 'apiUsage') &&
+    contractMonitorEnabled;
   const activeRefreshLoading =
-    activeTab === 'automations' ? automationsLoading : monitorLoading;
+    activeTab === 'automations'
+      ? automationsLoading
+      : activeTab === 'apiUsage'
+        ? apiUsageLoading
+        : monitorLoading;
 
   const activeTabId =
     activeTab === 'connection'
       ? 'ml-tab-connection'
       : activeTab === 'monitor'
         ? 'ml-tab-monitor'
-        : 'ml-tab-automations';
+        : activeTab === 'automations'
+          ? 'ml-tab-automations'
+          : 'ml-tab-api-usage';
 
   return (
     <div className="space-y-3 md:space-y-4">
@@ -97,7 +114,7 @@ export function MercadoLibreIntegrationHub({
         <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[5px] bg-[var(--tag-warning-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--tag-warning-ink)]">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
           <span>
-            {activeTab === 'monitor' || activeTab === 'automations'
+            {activeTab === 'monitor' || activeTab === 'automations' || activeTab === 'apiUsage'
               ? 'Testing · comercial deshabilitado'
               : `Simulación · ${appEnv}`}
           </span>
@@ -113,9 +130,11 @@ export function MercadoLibreIntegrationHub({
           <p className="mt-0.5 text-xs text-[var(--text-secondary)] sm:text-sm">
             {activeTab === 'automations'
               ? 'Consulta las intenciones de envío, historial del proveedor privado y decisiones que requieren revisión.'
-              : activeTab === 'monitor'
-                ? 'Consulta la instantánea persistida del contrato de prueba y sus proyecciones operativas.'
-                : 'Consulta la autorización de prueba y el estado de las credenciales en custodia.'}
+              : activeTab === 'apiUsage'
+                ? 'Monitor administrativo de solo lectura del consumo API, bloqueos, resultados inciertos y latencias sintéticas.'
+                : activeTab === 'monitor'
+                  ? 'Consulta la instantánea persistida del contrato de prueba y sus proyecciones operativas.'
+                  : 'Consulta la autorización de prueba y el estado de las credenciales en custodia.'}
           </p>
         </div>
 
@@ -126,6 +145,8 @@ export function MercadoLibreIntegrationHub({
             onClick={() => {
               if (activeTab === 'automations') {
                 setAutomationsRefreshSignal((prev) => prev + 1);
+              } else if (activeTab === 'apiUsage') {
+                setApiUsageRefreshSignal((prev) => prev + 1);
               } else {
                 setMonitorRefreshSignal((prev) => prev + 1);
               }
@@ -210,6 +231,24 @@ export function MercadoLibreIntegrationHub({
         >
           Automatizaciones
         </button>
+
+        <button
+          ref={apiUsageTabRef}
+          id="ml-tab-api-usage"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'apiUsage'}
+          aria-controls="ml-tabpanel"
+          tabIndex={activeTab === 'apiUsage' ? 0 : -1}
+          onClick={() => selectTab('apiUsage')}
+          className={`min-h-[44px] rounded-t-[7px] px-3.5 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+            activeTab === 'apiUsage'
+              ? 'border-b-2 border-[var(--accent)] bg-[var(--bg-surface)] text-[var(--accent-text)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Consumo API
+        </button>
       </div>
 
       <div id="ml-tabpanel" role="tabpanel" aria-labelledby={activeTabId}>
@@ -229,6 +268,12 @@ export function MercadoLibreIntegrationHub({
             contractMonitorEnabled={contractMonitorEnabled}
             refreshSignal={monitorRefreshSignal}
             onLoadingChange={setMonitorLoading}
+          />
+        ) : activeTab === 'apiUsage' ? (
+          <ApiUsageMonitorClient
+            contractMonitorEnabled={contractMonitorEnabled}
+            refreshSignal={apiUsageRefreshSignal}
+            onLoadingChange={setApiUsageLoading}
           />
         ) : (
           <ContractAutomationsView

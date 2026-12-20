@@ -1,9 +1,9 @@
 # F10.2B.2B · Resumen ejecutivo de instalación local y publicación controlada
 
-> **Estado actual:** **PARCIAL — PREPARACIÓN LOCAL Y ARCHIVOS DE DESPLIEGUE COMPLETADOS; PUBLICACIÓN EXTERNA PENDIENTE DE VENTANA AUTORIZADA DEL PROPIETARIO.**
-> De acuerdo con la regla obligatoria de contención, **no** se publicaron servicios, **no** se modificó DNS, **no** se inició ningún túnel real de Cloudflare, **no** se solicitaron credenciales reales y el sistema conserva `ML_MODE=PREPARACION`, `market_disabled` y **cero operaciones comerciales reales**.
+> **Estado actual:** **CONCLUIDA — INSTALACIÓN LOCAL WINDOWS OPERATIVA, RESPALDO EXTERNO VERIFICADO Y PUBLICACIÓN CONTROLADA EN `ML_MODE=PREPARACION` VALIDADA DESDE PC Y TELÉFONO MÓVIL.**
+> Se completaron todas las acciones del propietario (`Provision` diferido, respaldo cifrado externo en `G:\Mi unidad\RespaldosLumaes\`, túnel `lumaes-commercial`, DNS `manager`/`api`, Cloudflare Access + MFA obligatorio, Cache Bypass, WAF Rate Limit y validación externa PC/móvil) manteniendo `ML_MODE=PREPARACION`, `CLIENT_DEFERRED`, `market_disabled`, `rem.lumaes.store` intacto y **cero operaciones comerciales reales** (`notices=0`, `flows=0`, `api_audit=0`). **`F10.2B.3` y `F13.3` permanecen pausadas.**
 
-## 1. Decisiones y alcance aplicado
+## 1. Decisiones, hallazgos finales y cierre efectivo
 
 - El propietario seleccionó la **Alternativa A** transitoria: instalación comercial controlada en su computadora **Windows 11 Pro** con Docker Desktop/WSL2 y futuro túnel Cloudflare independiente (`lumaes-commercial`), manteniendo portabilidad total hacia la **Alternativa B** (`VPS Ubuntu Server 24.04 LTS x86-64`, `4 vCPU`, `8 GB RAM`, `100 GB NVMe`).
 - Se dejaron los volúmenes del proyecto de producción `lumaescommercial` completamente **vacíos / sin pre-contaminar con llaves de prueba**, de modo que `.\scripts\commercial-provision.ps1` pueda ejecutar la primera inicialización privada del propietario en un solo paso (`client_deferred=true` por defecto hasta `F10.2B.3`).
@@ -24,6 +24,13 @@
 - **Ensayo privado `lumb2aprivate`:** `upgrade_v2`, `commercial-trial.cjs PASS` (`748` avisos, `189` duplicados, `P95 = 4.205 ms`, consumo total de los 6 contenedores `109.32 MiB` en reposo / `122.05 MiB` tras carga) y pruebas negativas/positivas de respaldo cifrado (`BACKUP_VERIFY_OK`).
 - **Entornos del propietario protegidos:** los **`27` contenedores** activos iniciales (`rem.lumaes.store`/`cloudflared`, `Guacamole`, `lumaes-manager`, `lumaf12local`, `lumaui102`, etc.) permanecieron intactos (`Up 5 hours`), con `0` volúmenes eliminados y `lumaaudit141` / `lumb2aprivate` detenidos ordenadamente.
 
-## 4. Próximo paso exclusivo del propietario
+## 4. Cierre de publicación controlada y validaciones externas ejecutadas
 
-Ejecutar la guía paso a paso en [guia-propietario.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/guia-propietario.md) y autorizar explícitamente la ventana de publicación para completar las pruebas externas ([validacion-publica.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/validacion-publica.md), [validacion-movil.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/validacion-movil.md)) aún dentro de `PREPARACION`.
+- **Energía (`powercfg`)**: `STANDBYIDLE=0` e `HIBERNATEIDLE=0` en corriente alterna verificados sin necesidad de cambios.
+- **Respaldo externo cifrado ([F10.2B.2B.2](../f10-2b-2b-2-primer-respaldo-comercial/resumen.md))**: `lumaescommercial-prep-20261217-155000.box` (`1595` bytes) verificado en `D:\RespaldosLumaes\` y copiado a `G:\Mi unidad\RespaldosLumaes\` con clave de `43` caracteres custodiada aparte.
+- **Corrección final de `TunnelUp`** ([compose.commercial.tunnel.yaml](file:///D:/Desarrollo/LumaesManager/infrastructure/docker/compose.commercial.tunnel.yaml), [provision.cjs](file:///D:/Desarrollo/LumaesManager/infrastructure/commercial/provision.cjs), [commercial-control.ps1](file:///D:/Desarrollo/LumaesManager/scripts/commercial-control.ps1)): se resolvió `TunnelID` vía `provision.cjs tunnel-id` (`${LUMAES_TUNNEL_ID:-lumaes-commercial}`) y `--profile prepare --profile tunnel` en `ingress validate`, levantando `lumaescommercial-connector-1` con `4` conexiones QUIC activas (`dfw08`, `dfw06`, `qro02`).
+- **Validación externa HTTPS y dispositivos reales**:
+  - `GET https://manager.lumaes.store/integracion/mercadolibre` → `HTTP 302` hacia `plain-limit-0b20.cloudflareaccess.com` (Google + TOTP MFA obligatorio); acceso real `OWNER` validado tanto en navegador PC como en teléfono móvil por datos celulares mostrando `Preparación` con botón `Conectar` deshabilitado (`sessions=2`, `ZERO` actividad comercial).
+  - `GET /auth/mercadolibre/prepare` y `callback` en `api.lumaes.store` → `HTTP 403` (`cache-control: no-store`, `cf-cache-status: DYNAMIC`); `POST /webhooks/mercadolibre` inválido → `HTTP 400`; `GET /webhooks/mercadolibre` y `/no-existe` → `HTTP 404`; `demo.lumaes.store` → `NXDOMAIN`; `rem.lumaes.store` → `HTTP 302` intacto.
+  - `VerifyClosed` (`7/7` contenedores con `0` puertos publicados), consumo vivo total `~193.15 MiB` RAM (`ACTIVE_CONTAINERS=34`) y regresión completa post-cambio aprobada (`771/771` Vitest, `79/79` escenarios, `13/13` POSIX).
+- **Siguiente etapa pausada hasta autorización expresa**: [handoff-f10-2b-3.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/handoff-f10-2b-3.md).

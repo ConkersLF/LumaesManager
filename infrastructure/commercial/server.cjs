@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { URL } = require('node:url');
 const { file, optionalFile, check, hash, db, random, loadSecrets } = require('./common.cjs');
 const { receive } = require('./receiver.cjs');
-const { states, prepareRequest, callbackRequest, coordinator, CONFIRM_TTL_SEC } = require('./oauth.cjs');
+const { states, prepareRequest, callbackRequest, coordinator, AUTH_TTL_SEC, CONFIRM_TTL_SEC } = require('./oauth.cjs');
 const { startMediatorProcess, createMediator } = require('./egress.cjs');
 
 const role = process.argv[2];
@@ -40,9 +40,20 @@ const headers = {
 const ERROR_LABELS = {
   access_denied: 'Autorización cancelada por el usuario',
   provider_error: 'Error devuelto por el proveedor externo',
+  identity_missing: 'Identificador de vendedor ausente o inválido en /users/me',
   identity_mismatch: 'Identidad devuelta incompatible con el vendedor autorizado',
+  scope_omitted: 'El proveedor omitió los permisos',
+  scope_empty: 'Lista de permisos vacía',
+  scope_invalid_type: 'Tipo de permisos incompatible',
+  scope_invalid_format: 'Caracteres no permitidos en los permisos',
+  scope_too_long: 'Lista de permisos demasiado larga',
+  scope_missing: 'Permisos OAuth indispensables ausentes en respuesta de Mercado Libre',
+  scope_unexpected: 'Permisos OAuth inesperados devueltos por Mercado Libre',
+  scope_invalid: 'Formato o valores inválidos en scope devuelto por Mercado Libre',
+  refresh_token_missing: 'Refresh Token ausente en respuesta de Mercado Libre',
   uncertain: 'Resultado incierto en intercambio (sin reintento automático)',
   owner_revoked: 'Revocada por el propietario',
+  window_closed: 'Ventana puntual cerrada por el propietario',
   stop: 'Detenida por corte de emergencia',
 };
 
@@ -111,8 +122,8 @@ function sanitizeHeadersForProxy(upstreamHeaders) {
   return out;
 }
 
-function createSyntheticTransport(egressUrl, caPem) {
-  return async function transport(url, opts) {
+function createMediatedTransport(egressUrl, caPem, clientCertPem = null, clientKeyPem = null) {
+  return async function transport(url, opts, meta = {}) {
     const u = new URL(egressUrl);
     return new Promise((resolve, reject) => {
       const payload = JSON.stringify({
@@ -120,6 +131,9 @@ function createSyntheticTransport(egressUrl, caPem) {
         url,
         headers: opts.headers || {},
         formBody: opts.body ? opts.body.toString() : null,
+        windowId: meta.windowId,
+        correlationId: meta.correlationId,
+        attempt: meta.attempt,
       });
       const req = https.request(
         {
@@ -128,9 +142,10 @@ function createSyntheticTransport(egressUrl, caPem) {
           path: '/mediate',
           method: 'POST',
           ca: caPem,
+          ...(clientCertPem && clientKeyPem ? { cert: clientCertPem, key: clientKeyPem } : {}),
           servername: u.hostname,
           headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
-          timeout: 3000,
+          timeout: 4500,
         },
         res => {
           const chunks = [];
@@ -138,7 +153,11 @@ function createSyntheticTransport(egressUrl, caPem) {
           res.on('end', () => {
             try {
               const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-              if (res.statusCode !== 200) return reject(Error(body.error || 'egress_denied'));
+              if (res.statusCode !== 200) {
+                const err = Error(body.error || 'egress_denied');
+                err.blockReason = body.error || 'egress_denied';
+                return reject(err);
+              }
               resolve({
                 status: body.status,
                 redirected: false,
@@ -174,7 +193,7 @@ async function start() {
       !process.env.F07_SECRET,
   );
 
-  if (['migrate', 'guard', 'upgrade_v2', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
+  if (['migrate', 'guard', 'upgrade_v2', 'upgrade_v3', 'open-auth', 'close-auth', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
     const b = loadSecrets('admin');
     return require('./admin.cjs')(b, role);
   }
@@ -183,13 +202,61 @@ async function start() {
   check(role === b.role);
 
   const allowSyntheticAuth = syntheticHarness && b.lab === true && mlMode === states[2];
-  check([states[0], states[1]].includes(mlMode) || allowSyntheticAuth);
+  const allowRealPunctualAuth = !syntheticHarness && b.lab === false && mlMode === states[2];
+  const allowAuth = allowSyntheticAuth || allowRealPunctualAuth;
+  check([states[0], states[1]].includes(mlMode) || allowAuth);
 
-  const sql = { web: 'panel', receiver: 'intake', api: 'oauth' }[role];
+  const sql = { web: 'panel', receiver: 'intake', api: 'oauth', egress: 'egress_mediator' }[role];
   const pool = sql ? db(sql, b.password) : null;
   if (pool) {
     const row = (await pool.query('SELECT id,app,seller,version,lab FROM installation')).rows[0];
     for (const k of Object.keys(row)) check(row[k] === b[k]);
+  }
+
+  if (role === 'egress') {
+    check(!syntheticHarness);
+    const selfCert = file('cert');
+    const selfKey = file('key');
+    const apiPeer = file('api');
+    const mediator = createMediator({
+      db: pool,
+      installationId: b.id,
+      expectedSeller: b.seller,
+      expectedClientId: b.app,
+      expectedRedirectUri: 'https://api.lumaes.store/auth/mercadolibre/callback',
+      enforceWindowDb: true,
+      component: 'egress_mediator',
+      getGrant: async () => {
+        if (mlMode !== states[2]) return { mode: mlMode, generation: 0, expires: 0, enforceWindow: true };
+        const inst = (await pool.query('SELECT generation,mode,stopped FROM installation WHERE id=$1', [b.id])).rows[0];
+        const win = (
+          await pool.query(
+            "SELECT window_id,expires_at FROM auth_windows WHERE status='active' AND expires_at > now() ORDER BY opened_at DESC LIMIT 1",
+          )
+        ).rows[0];
+        return {
+          mode: inst?.stopped ? states[0] : (inst?.mode || mlMode),
+          generation: inst?.generation ?? 0,
+          expires: win ? new Date(win.expires_at).getTime() : 0,
+          enforceWindow: true,
+        };
+      },
+    });
+    return startMediatorProcess(mediator, {
+      host: '0.0.0.0',
+      port: 8443,
+      allowedPeerCn: 'api',
+      tlsOptions: {
+        cert: selfCert,
+        key: selfKey,
+        minVersion: 'TLSv1.2',
+        requestTimeout: 10000,
+        headersTimeout: 8000,
+        requestCert: true,
+        rejectUnauthorized: true,
+        ca: [selfCert, apiPeer],
+      },
+    });
   }
 
   let redis = null;
@@ -232,12 +299,48 @@ async function start() {
     );
     oauthHarnessCfg = {
       authUrl,
-      transport: createSyntheticTransport(egressUrl, synthCa),
+      transport: createMediatedTransport(egressUrl, synthCa),
+    };
+  } else if (role === 'api' && allowRealPunctualAuth) {
+    const egressUrl = process.env.EGRESS_URL;
+    const egressCa = optionalFile('egress');
+    check(egressUrl === 'https://egress:8443' && egressCa && typeof b.client === 'string', 'closed');
+    const rawTransport = createMediatedTransport(egressUrl, egressCa, selfCert, selfKey);
+    oauthHarnessCfg = {
+      authUrl: null,
+      transport: rawTransport,
     };
   }
 
-  function buildOAuthService(sessionSecret, csrf, instGen) {
-    if (!allowSyntheticAuth || !oauthHarnessCfg) return null;
+  async function getActiveRealWindow(instGen) {
+    const res = await pool.query(
+      "SELECT window_id,generation,seller,expires_at,token_calls FROM auth_windows WHERE status='active' AND expires_at > now() AND generation=$1 AND seller=$2 ORDER BY opened_at DESC LIMIT 1",
+      [instGen, b.seller],
+    );
+    return res.rows[0] || null;
+  }
+
+  async function buildOAuthService(sessionSecret, csrf, instGen) {
+    if (!allowAuth || !oauthHarnessCfg) return null;
+    if (allowRealPunctualAuth) {
+      const win = await getActiveRealWindow(instGen);
+      check(win && win.token_calls === 0, 'no_active_window');
+      const grant = {
+        mode: states[2],
+        session: sessionSecret,
+        csrf,
+        ticket: random(),
+        generation: instGen,
+        expires: Math.min(Date.now() + (AUTH_TTL_SEC + CONFIRM_TTL_SEC) * 1000, new Date(win.expires_at).getTime()),
+        seller: b.seller,
+        lab: false,
+        windowId: win.window_id,
+      };
+      return {
+        grant,
+        coord: coordinator(pool, b, b.client, oauthHarnessCfg.transport, grant, redis),
+      };
+    }
     const grant = {
       mode: states[2],
       session: sessionSecret,
@@ -255,6 +358,7 @@ async function start() {
   }
 
   const grantsBySessionHash = new Map();
+  const grantsByStateHash = new Map();
 
   function callApiInternal(method, internalPath, payload) {
     return new Promise((resolve, reject) => {
@@ -330,7 +434,7 @@ async function start() {
       if (host === demoHost) return send(404);
 
       if (role === 'api' && host === 'api' && method === 'POST' && path.startsWith('/internal/oauth/')) {
-        if (!allowSyntheticAuth) return send(403);
+        if (!allowAuth) return send(403);
         const parts = [];
         let len = 0;
         for await (const c of req) {
@@ -343,7 +447,12 @@ async function start() {
         if (!inst || inst.stopped || inst.mode !== states[2]) return send(403, JSON.stringify({ error: 'blocked' }), { 'content-type': 'application/json' });
 
         if (path === '/internal/oauth/start') {
-          const built = buildOAuthService(body.sessionToken, body.csrf, inst.generation);
+          let built;
+          try {
+            built = await buildOAuthService(body.sessionToken, body.csrf, inst.generation);
+          } catch {
+            return send(403, JSON.stringify({ error: 'no_active_window' }), { 'content-type': 'application/json' });
+          }
           grantsBySessionHash.set(hash(body.sessionToken), built.grant);
           const started = await built.coord.begin({
             owner: true,
@@ -352,34 +461,38 @@ async function start() {
             site: 'same-origin',
             csrf: body.csrf,
           });
+          grantsByStateHash.set(started.key, built.grant);
           return send(200, JSON.stringify({ prepareUrl: started.prepareUrl, state: started.key }), { 'content-type': 'application/json' });
         }
         if (path === '/internal/oauth/confirm') {
-          const activeGrant = grantsBySessionHash.get(hash(body.sessionToken));
-          if (!activeGrant || activeGrant.session !== body.sessionToken || activeGrant.generation !== inst.generation) {
-            return send(403, JSON.stringify({ error: 'session_mismatch' }), { 'content-type': 'application/json' });
-          }
           const flowRow = (
             await pool.query("SELECT state FROM flows WHERE session_hash=$1 AND generation=$2 AND status='returned' ORDER BY created DESC LIMIT 1", [
               hash(body.sessionToken),
               inst.generation,
             ])
           ).rows[0];
+          const activeGrant = (flowRow && grantsByStateHash.get(flowRow.state)) || grantsBySessionHash.get(hash(body.sessionToken));
+          if (!activeGrant || activeGrant.session !== body.sessionToken || activeGrant.generation !== inst.generation) {
+            return send(403, JSON.stringify({ error: 'session_mismatch' }), { 'content-type': 'application/json' });
+          }
           if (!flowRow) return send(400, JSON.stringify({ error: 'no_flow' }), { 'content-type': 'application/json' });
-          const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, activeGrant, redis, { authUrl: oauthHarnessCfg.authUrl });
+          const tx = oauthHarnessCfg.transport;
+          const svc = coordinator(pool, b, b.client, tx, activeGrant, redis, allowSyntheticAuth ? { authUrl: oauthHarnessCfg.authUrl } : {});
           const outcome = await svc.finish(flowRow.state, body.sessionToken);
+          grantsByStateHash.delete(flowRow.state);
           return send(200, JSON.stringify({ outcome }), { 'content-type': 'application/json' });
         }
         if (path === '/internal/oauth/revoke') {
           const flowRow = (
-            await pool.query("SELECT state,session_hash FROM flows WHERE generation=$1 AND status IN ('pending','returned','held','uncertain','rejected') ORDER BY created DESC LIMIT 1", [
-              inst.generation,
-            ])
+            await pool.query(
+              "SELECT state,session_hash FROM flows WHERE generation=$1 AND (status IN ('pending','returned','held','uncertain','rejected') OR (status='exchanging' AND updated < now() - interval '30 seconds')) ORDER BY (status IN ('held','returned','exchanging')) DESC, updated DESC, created DESC LIMIT 1",
+              [inst.generation],
+            )
           ).rows[0];
           if (!flowRow || flowRow.session_hash !== hash(body.sessionToken)) {
             return send(403, JSON.stringify({ error: 'session_mismatch' }), { 'content-type': 'application/json' });
           }
-          const activeGrant = grantsBySessionHash.get(hash(body.sessionToken));
+          const activeGrant = grantsByStateHash.get(flowRow.state) || grantsBySessionHash.get(hash(body.sessionToken));
           const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, {
             ...(activeGrant || {}),
             ticket: activeGrant?.ticket || random(),
@@ -388,9 +501,10 @@ async function start() {
             expires: Date.now() + 60000,
             mode: states[2],
             seller: b.seller,
-            lab: true,
-          }, redis, { authUrl: oauthHarnessCfg.authUrl });
+            lab: b.lab,
+          }, redis, allowSyntheticAuth ? { authUrl: oauthHarnessCfg.authUrl } : {});
           const outcome = await svc.revoke(flowRow.state, body.sessionToken);
+          grantsByStateHash.delete(flowRow.state);
           return send(200, JSON.stringify({ outcome }), { 'content-type': 'application/json' });
         }
         return send(404);
@@ -462,7 +576,7 @@ async function start() {
       }
 
       if (role === 'api') {
-        if (!allowSyntheticAuth) {
+        if (!allowAuth) {
           const reply = cleanPath === preparePath ? await prepareRequest(req, null) : await callbackRequest(req, null);
           return send(reply.status, '', reply.headers);
         }
@@ -473,24 +587,29 @@ async function start() {
         }
         const reqUrl = new URL(req.url, 'https://' + apiHost);
         const rawState = reqUrl.searchParams.get('state');
-        const flowLookup =
-          rawState && /^[\w-]{43}$/.test(rawState)
-            ? (await pool.query('SELECT session_hash FROM flows WHERE state=$1', [hash(rawState)])).rows[0]
-            : null;
-        const activeGrant = (flowLookup && grantsBySessionHash.get(flowLookup.session_hash)) || {
-          mode: states[2],
-          generation: inst.generation,
-          expires: Date.now() + 60000,
-          seller: b.seller,
-          lab: true,
-          session: 'none',
-          ticket: 'none',
-        };
-        if (activeGrant.generation !== inst.generation) {
+        const stateKey = rawState && /^[\w-]{43}$/.test(rawState) ? hash(rawState) : null;
+        const flowLookup = stateKey
+          ? (await pool.query('SELECT session_hash FROM flows WHERE state=$1', [stateKey])).rows[0]
+          : null;
+        const activeGrant =
+          (stateKey && grantsByStateHash.get(stateKey)) ||
+          (flowLookup && grantsBySessionHash.get(flowLookup.session_hash)) ||
+          (allowSyntheticAuth
+            ? {
+                mode: states[2],
+                generation: inst.generation,
+                expires: Date.now() + 60000,
+                seller: b.seller,
+                lab: true,
+                session: 'none',
+                ticket: 'none',
+              }
+            : null);
+        if (!activeGrant || activeGrant.generation !== inst.generation) {
           const reply = cleanPath === preparePath ? await prepareRequest(req, null) : await callbackRequest(req, null);
           return send(reply.status, '', reply.headers);
         }
-        const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, activeGrant, redis, { authUrl: oauthHarnessCfg.authUrl });
+        const svc = coordinator(pool, b, b.client, oauthHarnessCfg.transport, activeGrant, redis, allowSyntheticAuth ? { authUrl: oauthHarnessCfg.authUrl } : {});
         const reply = cleanPath === preparePath ? await prepareRequest(req, svc) : await callbackRequest(req, svc);
         return send(reply.status, '', reply.headers);
       }
@@ -569,7 +688,7 @@ async function start() {
           : null;
         const providedCsrf = req.headers['x-csrf-token'] || form?.get('csrf');
 
-        if (!allowSyntheticAuth) {
+        if (!allowAuth) {
           if (path === '/logout') {
             // Backward compat if existing trial has no form CSRF on logout when !allowSyntheticAuth, OR require CSRF when sent:
             if (providedCsrf && !safeEqualText(String(providedCsrf), sessRow.csrf)) return send(403);
@@ -615,13 +734,29 @@ async function start() {
       }
 
       const flow = (
-        await pool.query('SELECT status,reason,identity_id,created,session_hash FROM flows ORDER BY created DESC LIMIT 1')
+        await pool.query(
+          "SELECT status,reason,identity_id,created,updated,session_hash,(status='exchanging' AND updated < now() - interval '30 seconds') AS stale_exchanging FROM flows ORDER BY (status IN ('held','returned','exchanging')) DESC, updated DESC, created DESC LIMIT 1",
+        )
       ).rows[0];
       const sameSession = !flow || flow.session_hash === sessDigest;
       const view = presentQuarantineView(inst, flow, mlMode, sameSession);
       let controls = '<button type="button" disabled>Conectar</button>';
       let extraCsp = {};
-      if (allowSyntheticAuth) {
+      if (allowAuth && !inst.stopped && inst.mode === states[2]) {
+        let hasWindow = b.lab === true;
+        if (allowRealPunctualAuth) {
+          try {
+            const win = (
+              await pool.query(
+                "SELECT window_id,token_calls FROM auth_windows WHERE status='active' AND expires_at > now() AND generation=$1 AND seller=$2 LIMIT 1",
+                [inst.generation, inst.seller],
+              )
+            ).rows[0];
+            hasWindow = Boolean(win && win.token_calls === 0);
+          } catch {
+            hasWindow = false;
+          }
+        }
         const scriptNonce = random();
         const csrfInput = '<input type="hidden" name="csrf" value="' + escapeHtml(sessRow.csrf) + '">';
         extraCsp = {
@@ -629,14 +764,16 @@ async function start() {
             "default-src 'none'; script-src 'nonce-" + scriptNonce + "'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
         };
         controls =
-          '<button id="btn-start" type="button">Autorizar puntual</button>' +
-          '<script nonce="' + scriptNonce + '">document.getElementById("btn-start").onclick=async()=>{const r=await fetch("/integracion/mercadolibre/start",{method:"POST",redirect:"error",headers:{"accept":"application/json","content-type":"application/json","x-csrf-token":' +
-          JSON.stringify(sessRow.csrf) +
-          '},body:"{}"});if(r.ok){const d=await r.json();location.assign(d.prepareUrl);}};</script>' +
+          (hasWindow
+            ? '<button id="btn-start" type="button">Autorizar puntual</button>' +
+              '<script nonce="' + scriptNonce + '">document.getElementById("btn-start").onclick=async()=>{const r=await fetch("/integracion/mercadolibre/start",{method:"POST",redirect:"error",headers:{"accept":"application/json","content-type":"application/json","x-csrf-token":' +
+              JSON.stringify(sessRow.csrf) +
+              '},body:"{}"});if(r.ok){const d=await r.json();location.assign(d.prepareUrl);}};</script>'
+            : '<button type="button" disabled>Conectar</button>') +
           (flow && flow.status === 'returned' && sameSession
             ? '<form action="/integracion/mercadolibre/confirm" method="post">' + csrfInput + '<button id="btn-confirm" type="submit">Confirmar canje</button></form>'
             : '') +
-          (flow && ['pending', 'returned', 'held', 'uncertain', 'rejected'].includes(flow.status) && sameSession
+          (flow && (['pending', 'returned', 'held', 'uncertain', 'rejected'].includes(flow.status) || flow.stale_exchanging) && sameSession
             ? '<form action="/integracion/mercadolibre/revoke" method="post">' + csrfInput + '<button id="btn-revoke" type="submit">Revocar</button></form>'
             : '') +
           '<form action="/logout" method="post">' + csrfInput + '<button id="btn-logout" type="submit">Cerrar sesión</button></form>';

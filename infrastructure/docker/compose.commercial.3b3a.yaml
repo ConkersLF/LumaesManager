@@ -1,0 +1,4 @@
+services:
+  api: {image: lumaescommercial:f10-2b-3b-3a, pull_policy: never}
+  web: {image: lumaescommercial:f10-2b-3b-3a, pull_policy: never}
+  egress: {image: lumaescommercial:f10-2b-3b-3a, pull_policy: never}

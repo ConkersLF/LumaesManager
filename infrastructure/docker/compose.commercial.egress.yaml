@@ -1,0 +1,63 @@
+# Override independiente para el mediador de egreso comercial de Lumaes Manager (sin acceso directo desde api a Internet).
+services:
+  provision:
+    volumes:
+      - egresskey:/keys/egress
+
+  api:
+    environment:
+      APP_ENV: commercial
+      ML_MODE: ${ML_MODE:-PREPARACION}
+      EGRESS_URL: https://egress:8443
+    networks: [egress_net]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      egress: {condition: service_healthy}
+
+  web:
+    environment:
+      APP_ENV: commercial
+      ML_MODE: ${ML_MODE:-PREPARACION}
+
+  egress:
+    image: lumaescommercial:2a
+    pull_policy: never
+    profiles: [egress]
+    user: "1000:1000"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    stop_grace_period: 15s
+    pids_limit: 96
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    environment:
+      APP_ENV: commercial
+      ML_MODE: ${ML_MODE:-PREPARACION}
+    entrypoint: [node, /workspace/commercial/server.cjs]
+    command: [egress]
+    volumes:
+      - egresskey:/run/secrets:ro
+    networks: [egress_net, data, egress_wan]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "/workspace/commercial/healthcheck.cjs", "egress"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+networks:
+  egress_net: {internal: true}
+  egress_wan: {internal: false}
+
+volumes:
+  egresskey: {}

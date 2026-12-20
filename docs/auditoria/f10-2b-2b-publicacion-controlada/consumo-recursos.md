@@ -16,9 +16,20 @@ Todas las cifras siguientes corresponden a **mediciones reales observadas** con 
 
 *Nota sobre CPU:* Las instantáneas de `docker stats --no-stream` incluyen sondas `healthcheck` cada `2–3 s` (`node /workspace/commercial/healthcheck.cjs` o `pg_isready`/`redis-cli ping`); en estado estacionario sin sondas, el consumo CPU basal de Node/Postgres/Redis se mantiene mínimo.
 
-## 2. Referencia medida de `cloudflared` y panel completo activo en el mismo host
+## 2. Medición en vivo sobre `lumaescommercial` completo (`7` contenedores activos con túnel QUIC y sesiones `OWNER`)
 
-- **Conector `cloudflared` activo (`guacamole_default`, operando `rem.lumaes.store`):** **`52.93 MiB` RAM**, `0.27 % CPU`, `13` PIDs (`305 MB / 293 MB` acumulados). Este valor sirve como referencia empírica directa para estimar el servicio `connector` (`lumaes-commercial`) una vez habilitado (todavía no arrancado externamente en F10.2B.2B).
+| Servicio (`lumaescommercial`) | CPU (reposo post-acceso) | Memoria viva observada | Net I/O acumulada |
+|---|---|---|---|
+| `lumaescommercial-postgres-1` | `0.00 %` | `63.07 MiB` | `59.3 kB / 41.1 kB` |
+| `lumaescommercial-web-1` | `0.01 %` | `38.40 MiB` | `45.6 kB / 28.5 kB` |
+| `lumaescommercial-receiver-1` | `0.01 %` | `22.68 MiB` | `7.76 kB / 7.75 kB` |
+| `lumaescommercial-api-1` | `0.01 %` | `22.44 MiB` | `16.7 kB / 9.59 kB` |
+| `lumaescommercial-proxy-1` | `0.03 %` | `22.01 MiB` | `87.9 kB / 74 kB` |
+| `lumaescommercial-connector-1` (`cloudflared` QUIC) | `0.21 %` | `18.94 MiB` | `549 kB / 664 kB` |
+| `lumaescommercial-redis-1` | `2.73 %` | `5.61 MiB` | `6.45 kB / 14.3 kB` |
+| **Total entorno comercial activo (`7` servicios)** | **~3 %** | **`~193.15 MiB`** | — |
+
+- **Referencia adicional medida del conector preexistente (`rem.lumaes.store`):** `52.93 MiB` RAM (`0.27 % CPU`).
 - **Contenedores completos Next.js / Fastify / BullMQ (`lumaes-manager-*` y `lumaf12local-*` medidos en reposo):**
   - `web` (Next.js 16 SSR/BFF): `135.3 MiB` (`lumaes-manager-web-1`), `135.4 MiB` (`lumaf12local-web-1`).
   - `api` (Fastify + Prisma): `123.3 MiB` (`lumaes-manager-api-1`), `119.0 MiB` (`lumaf12local-api-1`), `145.5 MiB` (`lumaui102-api-1`).

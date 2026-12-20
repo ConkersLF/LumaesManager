@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ProjectName -cnotmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid Compose project.' }
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::InputEncoding = $OutputEncoding
 [Console]::OutputEncoding = $OutputEncoding
@@ -37,17 +38,45 @@ function Read-RecoveryKey {
 
 function Assert-ExternalDestination([string]$PathValue, [bool]$MustExist) {
   if ([string]::IsNullOrWhiteSpace($PathValue)) { throw 'Debes indicar -DestinationPath fuera del repositorio.' }
-  $full = [System.IO.Path]::GetFullPath($PathValue)
-  if ($full.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)) {
+  $trimmed = $PathValue.Trim()
+  if (-not [System.IO.Path]::IsPathRooted($trimmed) -or $trimmed -match '^[A-Za-z]:[^\\/]') {
+    throw 'Debes indicar una ruta absoluta completa fuera del repositorio.'
+  }
+  $full = [System.IO.Path]::GetFullPath($trimmed)
+  $repoBase = [System.IO.Path]::GetFullPath($repo).TrimEnd('\')
+  $repoPrefix = $repoBase + '\'
+  if ($full.TrimEnd('\').Equals($repoBase, [System.StringComparison]::OrdinalIgnoreCase) -or
+      $full.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw 'Prohibido guardar o leer respaldos dentro del repositorio.'
   }
-  if ($MustExist -and -not (Test-Path -LiteralPath $full -PathType Leaf)) {
-    throw "No existe el respaldo: $full"
+  $root = [System.IO.Path]::GetPathRoot($full)
+  if ([string]::IsNullOrWhiteSpace($root) -or -not (Test-Path -LiteralPath $root -PathType Container)) {
+    throw "Unidad o raiz de destino no disponible: $root"
   }
-  if (-not $MustExist -and (Test-Path -LiteralPath $full)) {
-    throw "El archivo ya existe (prohibido sobrescribir respaldos): $full"
+  if ($MustExist) {
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+      throw "No existe el respaldo: $full"
+    }
+  } else {
+    if (Test-Path -LiteralPath $full) {
+      throw "El archivo ya existe (prohibido sobrescribir respaldos): $full"
+    }
   }
   return $full
+}
+
+function Test-WritableDestination([string]$FilePath) {
+  $parent = Split-Path -Parent $FilePath
+  if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+  }
+  $probe = Join-Path $parent ('.lumaes-write-probe-' + [System.IO.Path]::GetRandomFileName())
+  try {
+    $pfs = [System.IO.FileStream]::new($probe, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $pfs.Dispose()
+  } finally {
+    if (Test-Path -LiteralPath $probe) { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+  }
 }
 
 if ($Action -eq 'GenerateKey') {
@@ -64,29 +93,45 @@ if ($Action -eq 'GenerateKey') {
 
 if ($Action -eq 'Backup') {
   $full = Assert-ExternalDestination $DestinationPath $false
-  $parent = Split-Path -Parent $full
-  if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+  Test-WritableDestination $full
 
   $key = Read-RecoveryKey
   $reqJson = @{ key = $key } | ConvertTo-Json -Compress
+  $createdFile = $false
   try {
-    $box = $reqJson | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'backup'))
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($box) -or -not $box.StartsWith('v1.')) {
+    $boxRaw = $reqJson | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'backup'))
+    $boxText = (@($boxRaw) -join '').Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($boxText) -or $boxText -notmatch '^v1\.[\w-]+\.[\w-]+\.[\w-]+$') {
       throw 'Generacion de respaldo rechazada.'
     }
-    $verifyJson = @{ key = $key; box = $box.Trim() } | ConvertTo-Json -Compress
-    $verOut = $verifyJson | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'verify'))
-    if ($LASTEXITCODE -ne 0) { throw 'Verificacion automatica del respaldo fallida.' }
+    $verifyJson = @{ key = $key; box = $boxText } | ConvertTo-Json -Compress
+    $verOutRaw = $verifyJson | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'verify'))
+    $verOut = (@($verOutRaw) -join ' ').Trim()
+    if ($LASTEXITCODE -ne 0 -or $verOut -notmatch '^restored\s+') { throw 'Verificacion automatica del respaldo fallida.' }
+
+    $bytes = [System.Text.Encoding]::ASCII.GetBytes($boxText)
+    $root = [System.IO.Path]::GetPathRoot($full)
+    if ($root -match '^[A-Za-z]:\\$') {
+      $drive = [System.IO.DriveInfo]::new($root)
+      if ($drive.AvailableFreeSpace -lt ($bytes.Length + 65536)) {
+        throw "Espacio libre insuficiente en destino $root."
+      }
+    }
 
     $fs = [System.IO.FileStream]::new($full, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $createdFile = $true
     try {
-      $bytes = [System.Text.Encoding]::ASCII.GetBytes($box.Trim())
       $fs.Write($bytes, 0, $bytes.Length)
       $fs.Flush($true)
     } finally { $fs.Dispose() }
-    Write-Host "Respaldo cifrado exportado y verificado: $full ($verOut)" -ForegroundColor Green
+    Write-Host "Respaldo cifrado exportado y verificado: $full ($verOut, bytes=$($bytes.Length))" -ForegroundColor Green
+  } catch {
+    if ($createdFile -and (Test-Path -LiteralPath $full -PathType Leaf)) {
+      Remove-Item -LiteralPath $full -Force -ErrorAction SilentlyContinue
+    }
+    throw
   } finally {
-    $key = $null; $reqJson = $null; $verifyJson = $null; $box = $null
+    $key = $null; $reqJson = $null; $verifyJson = $null; $boxRaw = $null; $boxText = $null; $bytes = $null
     [GC]::Collect()
   }
   exit 0
@@ -95,12 +140,15 @@ if ($Action -eq 'Backup') {
 if ($Action -eq 'Verify') {
   $full = Assert-ExternalDestination $DestinationPath $true
   $box = ([System.IO.File]::ReadAllText($full, [System.Text.Encoding]::ASCII)).Trim()
+  if ($box -notmatch '^v1\.[\w-]+\.[\w-]+\.[\w-]+$') { throw 'Formato o envolvente de respaldo invalida o incompleta.' }
   $key = Read-RecoveryKey
   $payload = @{ key = $key; box = $box } | ConvertTo-Json -Compress
   try {
-    $out = $payload | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'verify'))
-    if ($LASTEXITCODE -ne 0) { throw 'Verificacion de respaldo rechazada.' }
-    Write-Host "Verificacion OK: $out" -ForegroundColor Green
+    $outRaw = $payload | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'verify'))
+    $out = (@($outRaw) -join ' ').Trim()
+    if ($LASTEXITCODE -ne 0 -or $out -notmatch '^restored\s+') { throw 'Verificacion de respaldo rechazada.' }
+    $info = Get-Item -LiteralPath $full
+    Write-Host "Verificacion OK: $out file=$($info.FullName) bytes=$($info.Length) mtime=$($info.LastWriteTimeUtc.ToString('o'))" -ForegroundColor Green
   } finally {
     $key = $null; $payload = $null; $box = $null
     [GC]::Collect()
@@ -111,6 +159,7 @@ if ($Action -eq 'Verify') {
 if ($Action -eq 'Rehydrate') {
   $full = Assert-ExternalDestination $DestinationPath $true
   $box = ([System.IO.File]::ReadAllText($full, [System.Text.Encoding]::ASCII)).Trim()
+  if ($box -notmatch '^v1\.[\w-]+\.[\w-]+\.[\w-]+$') { throw 'Formato o envolvente de respaldo invalida o incompleta.' }
   $key = Read-RecoveryKey
   $s1 = Read-Host 'Nueva contrasena OWNER para la instancia restaurada (>=20 caracteres)' -AsSecureString
   $s2 = Read-Host 'Confirma contrasena OWNER' -AsSecureString

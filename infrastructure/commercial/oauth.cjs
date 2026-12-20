@@ -27,10 +27,23 @@ const PREPARE_TTL_SEC = 30;
 const AUTH_TTL_SEC = 300;
 const CONFIRM_TTL_SEC = 120;
 
+const { validateOAuthScopes, summary, inventory } = require('./scope-policy.cjs');
+
 function policy(method, url, bodyParams = null) {
   const opts =
     method === 'POST'
-      ? { body: bodyParams || new URLSearchParams({ grant_type: 'authorization_code' }) }
+      ? {
+          body:
+            bodyParams ||
+            new URLSearchParams({
+              grant_type: 'authorization_code',
+              client_id: '7007',
+              client_secret: 'policy-check',
+              code: 'policy-code',
+              code_verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',
+              redirect_uri: callback,
+            }),
+        }
       : { headers: { authorization: 'Bearer policy-check' } };
   classifyAndValidate(method, url, opts, states[2]);
 }
@@ -44,28 +57,40 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
   const mediator = createMediator({
     db,
     installationId: b.id,
+    expectedSeller: b.seller,
+    expectedClientId: b.app,
+    expectedRedirectUri: callback,
     getGrant: () => grant,
     transport,
     resolver: options.resolver,
-    component: 'oauth',
+    component: 'oauth_internal',
   });
 
   async function gate() {
     check(
-      b.lab === true &&
+      typeof b.lab === 'boolean' &&
         b.app === expectedApp &&
         grant.mode === states[2] &&
         grant.expires > Date.now() &&
         grant.seller === b.seller &&
-        (grant.lab === undefined || grant.lab === b.lab),
+        (b.lab ? grant.lab === undefined || grant.lab === b.lab : grant.lab === false),
     );
     const r = await db.query(
-      'SELECT generation,mode FROM installation WHERE id=$1 AND NOT stopped AND lab AND app=$2 AND seller=$3',
-      [b.id, b.app, b.seller],
+      'SELECT generation,mode FROM installation WHERE id=$1 AND NOT stopped AND lab=$2 AND app=$3 AND seller=$4',
+      [b.id, b.lab, b.app, b.seller],
     );
     const row = r.rows[0];
     check(row && row.generation === grant.generation);
     check(row.mode === states[2] || b.lab === true);
+    if (!b.lab) {
+      check(typeof grant.windowId === 'string' && /^[0-9a-f-]{36}$/i.test(grant.windowId));
+      const wr = await db.query(
+        "SELECT generation,seller,status,expires_at FROM auth_windows WHERE window_id=$1 AND status='active' AND expires_at > now()",
+        [grant.windowId],
+      );
+      const win = wr.rows[0];
+      check(win && win.generation === grant.generation && win.seller === b.seller);
+    }
   }
 
   async function change(where, args) {
@@ -248,6 +273,7 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
       "UPDATE flows SET status='exchanging',updated=now() WHERE state=$1 AND session_hash=$2 AND status='returned' AND updated > now() - interval '120 seconds'",
       [key, hash(session)],
     );
+    let diagnostic = null;
     let outcome = 'uncertain';
     let reason = 'uncertain';
     try {
@@ -261,50 +287,127 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
       });
 
       async function mediatedJson(method, path, opts) {
-        const res = await mediator.mediate(method, origin + path, opts, { correlationId: key.slice(0, 24), attempt: 1 });
+        const res = await mediator.mediate(method, origin + path, opts, {
+          correlationId: key.slice(0, 24),
+          attempt: 1,
+          windowId: grant.windowId,
+        });
         check(res.status === 200 && !res.redirected && /^application\/json\b/.test(res.headers.get('content-type') || ''));
         const text = await res.text();
         check(text.length < 32768);
         return JSON.parse(text, (k, v, c) => (k === 'user_id' || k === 'id' ? (c.source && typeof v === 'number' ? c.source : v) : v));
       }
 
+      const requestStart = Date.now();
       const token = await mediatedJson('POST', '/oauth/token', { body: form });
-      check(['access_token', 'refresh_token'].every(k => typeof token[k] === 'string' && /^[!-~]{1,4096}$/.test(token[k])));
-      check(token.access_token !== token.refresh_token);
-      check(token.token_type?.toLowerCase() === 'bearer' && Number.isSafeInteger(token.expires_in) && token.expires_in > 0 && token.expires_in <= 86400);
-      check(typeof token.scope === 'string' && ['read', 'offline_access'].every(s => token.scope.split(/\s+/).includes(s)));
-
-      const me = await mediatedJson('GET', '/users/me', { headers: { authorization: 'Bearer ' + token.access_token } });
-      if (me.id !== b.seller || token.user_id !== b.seller) {
+      check(token && typeof token === 'object' && !Array.isArray(token));
+      const scopeCheck = validateOAuthScopes(token.scope);
+      if (!scopeCheck.ok || scopeCheck.duplicate) {
+        console.warn(JSON.stringify({
+          event: 'oauth_scope', reason: scopeCheck.reason || 'scope_duplicate',
+          ...summary(token.scope),
+        }));
+      }
+      if (!scopeCheck.ok) {
         outcome = 'rejected';
-        reason = 'identity_mismatch';
+        reason = scopeCheck.reason;
+        if (reason === 'scope_unexpected' || reason === 'scope_missing') {
+          try {
+            diagnostic = inventory(token.scope, ring, [b.id, b.app, b.seller, grant.generation, key].join('|'),
+              [client, token.access_token, token.refresh_token, form.get('code'), form.get('code_verifier')]);
+          } catch {
+            console.warn(JSON.stringify({ event: 'scope_inventory_unavailable' }));
+          }
+        }
+      } else if (typeof token.refresh_token !== 'string' || !/^[!-~]{1,4096}$/.test(token.refresh_token)) {
+        outcome = 'rejected';
+        reason = 'refresh_token_missing';
       } else {
-        const { kid, box } = sealKey(ring, aad + key, {
-          access: token.access_token,
-          refresh: token.refresh_token,
-          expires: Date.now() + token.expires_in * 1000,
-        });
-        await change(
-          "UPDATE flows SET tokens=$2,kid=$3,scope=$4,identity_id=$5,status='held',code=NULL,verifier=NULL,reason=NULL,updated=now() WHERE state=$1 AND status='exchanging'",
-          [key, box, kid, token.scope, me.id],
+        check(
+          typeof token.access_token === 'string' &&
+            /^[!-~]{1,4096}$/.test(token.access_token) &&
+            token.access_token !== token.refresh_token &&
+            token.token_type?.toLowerCase() === 'bearer' &&
+            Number.isSafeInteger(token.expires_in) &&
+            token.expires_in > 0 &&
+            token.expires_in <= 86400,
         );
-        return 'held';
+
+        const expires = requestStart + token.expires_in * 1000;
+        check(Date.now() < expires);
+        const me = await mediatedJson('GET', '/users/me', { headers: { authorization: 'Bearer ' + token.access_token } });
+        check(Date.now() < expires);
+        if (!me || typeof me !== 'object' || typeof me.id !== 'string' || !/^[1-9]\d{0,19}$/.test(me.id)) {
+          outcome = 'rejected';
+          reason = 'identity_missing';
+        } else if (
+          typeof token.user_id !== 'string' ||
+          !/^[1-9]\d{0,19}$/.test(token.user_id) ||
+          me.id !== b.seller ||
+          token.user_id !== b.seller
+        ) {
+          outcome = 'rejected';
+          reason = 'identity_mismatch';
+        } else {
+          const { kid, box } = sealKey(ring, aad + key, {
+            access: token.access_token,
+            refresh: token.refresh_token,
+            expires,
+          });
+          // Once exchange and identity validation succeed, persist custody even if window TTL elapsed mid-flight,
+          // while still honoring EmergencyStop (stopped=false and current generation).
+          const heldRes = await db.query(
+            "UPDATE flows SET tokens=$2,kid=$3,scope=$4,identity_id=$5,status='held',code=NULL,verifier=NULL,reason=NULL,updated=now() WHERE state=$1 AND status='exchanging' AND generation=(SELECT generation FROM installation WHERE NOT stopped) RETURNING state",
+            [key, box, kid, scopeCheck.canonical, me.id],
+          );
+          check(heldRes.rowCount === 1);
+          if (!b.lab && grant.windowId) {
+            await db.query(
+              "UPDATE auth_windows SET status='consumed',closed_at=now(),close_reason='exchange_held' WHERE window_id=$1 AND status='active'",
+              [grant.windowId],
+            ).catch(() => {});
+          }
+          return 'held';
+        }
       }
     } catch {
       /* Never retry ambiguous exchange. */
     }
-    await db.query(
-      "UPDATE flows SET status=$2,reason=$3,code=NULL,verifier=NULL,updated=now() WHERE state=$1 AND status='exchanging'",
-      [key, outcome, reason],
-    );
+    try {
+      await db.query(
+        "UPDATE flows SET status=$2,reason=$3,code=NULL,verifier=NULL,scope=$4,updated=now() WHERE state=$1 AND status='exchanging'",
+        [key, outcome, reason, diagnostic],
+      );
+      if (!b.lab && grant.windowId) {
+        await db.query(
+          "UPDATE auth_windows SET status='consumed',closed_at=now(),close_reason=$2 WHERE window_id=$1 AND status='active'",
+          [grant.windowId, 'exchange_' + reason],
+        ).catch(() => {});
+      }
+    } catch {
+      console.error(JSON.stringify({ event: 'oauth_custody_fallback', outcome, reason, statePrefix: String(key).slice(0, 12) }));
+    }
     return outcome;
   }
 
   async function revoke(key, session) {
     check(session === grant.session);
-    await gate();
+    check(
+      typeof b.lab === 'boolean' &&
+        b.app === expectedApp &&
+        grant.mode === states[2] &&
+        grant.seller === b.seller &&
+        (b.lab ? grant.lab === undefined || grant.lab === b.lab : grant.lab === false),
+    );
+    const instRow = (
+      await db.query(
+        'SELECT generation,mode FROM installation WHERE id=$1 AND NOT stopped AND lab=$2 AND app=$3 AND seller=$4',
+        [b.id, b.lab, b.app, b.seller],
+      )
+    ).rows[0];
+    check(instRow && instRow.generation === grant.generation && (instRow.mode === states[2] || b.lab === true));
     const res = await db.query(
-      "UPDATE flows SET status='revoked',tokens=NULL,kid=NULL,code=NULL,verifier=NULL,reason='owner_revoked',updated=now() WHERE state=$1 AND session_hash=$2 AND generation=$3 AND status IN ('pending','returned','held','uncertain','rejected') RETURNING state",
+      "UPDATE flows SET status='revoked',tokens=NULL,kid=NULL,code=NULL,verifier=NULL,reason='owner_revoked',updated=now() WHERE state=$1 AND session_hash=$2 AND generation=$3 AND (status IN ('pending','returned','held','uncertain','rejected') OR (status='exchanging' AND updated < now() - interval '30 seconds')) RETURNING state",
       [key, hash(session), grant.generation],
     );
     check(res.rowCount === 1);
@@ -357,6 +460,7 @@ module.exports = {
   callbackRequest,
   coordinator,
   policy,
+  validateOAuthScopes,
   states,
   prepareRoute,
   callback,

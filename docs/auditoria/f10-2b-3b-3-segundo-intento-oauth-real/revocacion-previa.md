@@ -1,0 +1,9 @@
+# Revocación previa y confirmación del vendedor
+
+- **Revocación externa previa (Sección 8):** Antes de desplegar cambios o abrir la ventana puntual, el propietario confirmó expresamente haber revocado el permiso anterior de `Lumaes Manager` en su cuenta de Mercado Libre (`"si revoque el permiso"`).
+- **Reconfirmación del vendedor (Sección 10):** El propietario confirmó explícitamente que utilizaría la **misma cuenta vendedora** validada en el primer intento (`"si misma cuenta vendeedora"`).
+- **Autorización y presencia en consola (Secciones 14 y 18):** El propietario confirmó su presencia física en su PC y su autorización expresa para desplegar los servicios actualizados y abrir la ventana única (`"si autorizo, y si estoy en mi pc"`).
+- **Consistencia interna verificada (sin exposición de identificadores privados):** Se verificó antes del despliegue que `installation.app = '1932960715884204'`, `lab = false` y la consistencia interna exacta de los cinco orígenes aprovisionados para el vendedor (`validFormat = true`, `appMatches = true`, `allFiveEqual = true`), sin imprimir ningún Seller ID en consola ni en documentos.
+- **Restricciones cumplidas:** No se modificó Mercado Libre Developers, no se capturaron ni solicitaron pantallas privadas de la cuenta ni credenciales, y no se modificó la identidad aprovisionada.
+
+> **Acción requerida tras el segundo intento:** Dado que en `F10.2B.3B.3` Mercado Libre volvió a emitir **HTTP 200** en `POST /oauth/token` (`2026-12-18T03:43:21.104Z`) antes del rechazo local `scope_unexpected`, es altamente probable que exista una nueva autorización activa en Mercado Libre sin tokens custodiados localmente. El propietario debe volver a revisar *Aplicaciones conectadas* en su cuenta de Mercado Libre y revocar `Lumaes Manager` antes de cualquier remediación o intento futuro.

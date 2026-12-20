@@ -3,7 +3,7 @@ const https = require('node:https');
 const { file, check } = require('./common.cjs');
 
 const role = process.argv[2];
-check(['web', 'api', 'receiver', 'proxy'].includes(role));
+check(['web', 'api', 'receiver', 'proxy', 'egress'].includes(role));
 
 const cert = file('cert');
 const key = file('key');

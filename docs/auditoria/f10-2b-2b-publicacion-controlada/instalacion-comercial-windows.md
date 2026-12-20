@@ -8,22 +8,18 @@ Procedimiento técnico reproducible para el proyecto independiente **`lumaescomm
 - **Override Windows / WSL2 sin colisiones de red:** [compose.commercial.windows.yaml](file:///D:/Desarrollo/LumaesManager/infrastructure/docker/compose.commercial.windows.yaml) fija subredes `/28` en `10.247.145.0/24` (`.0/28` a `.128/28`) evitando colisión con las `123` redes actuales (`10.247.106`–`142`) y dejando protegido el bloque `134` de `lumaf12local`.
 - **Override del túnel independiente:** [compose.commercial.tunnel.yaml](file:///D:/Desarrollo/LumaesManager/infrastructure/docker/compose.commercial.tunnel.yaml) incorpora `connector` (`--profile tunnel`, `user: 65532:65532`) solo cuando el propietario complete Cloudflare.
 
-## 2. Garantías de portabilidad y estado cerrado inicial
+## 2. Estado efectivo de la instancia comercial en Windows tras el cierre de `F10.2B.2B`
 
-- Los volúmenes comerciales reales `lumaescommercial_*` **permanecen vírgenes/vacíos** tras concluir F10.2B.2B para no contaminarlos con llaves sintéticas de prueba ni disparar el rechazo de reinstalación de `provision.cjs`.
-- El arranque por defecto (`scripts/commercial-control.ps1 -Action Up`) levanta **exclusivamente** `postgres`, `redis`, `api`, `web`, `receiver` y `proxy` en perfil `prepare` con:
+- Los `9` volúmenes aprovisionados inicialmente en `F10.2B.2B.1` (`admin`, `apikey`, `pgdata`, `pgkey`, `proxykey`, `receiverkey`, `rediskey`, `tunnelkey`, `webkey`) más `redisdata` se encuentran operando en modo **`ML_MODE=PREPARACION`** con `CLIENT_DEFERRED`.
+- Los **`7` servicios activos** (`postgres`, `redis`, `api`, `web`, `receiver`, `proxy`, `connector`) permanecen sanos con:
   - `ML_MODE=PREPARACION` y `APP_ENV=commercial`;
-  - botón de conexión real `<button type="button" disabled>Conectar</button>`;
+  - botón de conexión real `<button type="button" disabled>Conectar</button>` en `/integracion/mercadolibre`;
   - `GET /auth/mercadolibre/prepare`, `callback` y `POST /integracion/mercadolibre/*` devolviendo `403`;
-  - `0` puertos publicados al host (`ports={}`);
-  - `0` datos sintéticos, `0` agentes `F13`, `0` WireMock y `0` egreso comercial.
+  - `0` puertos publicados al host (`VerifyClosed` OK, `NO_HOST_PORTS_5432_6379_8443_LISTENING`);
+  - `0` datos sintéticos, `0` agentes `F13`, `0` WireMock y `0` egreso comercial (`notices=0`, `flows=0`, `api_audit=0`).
 
-## 3. Verificación previa obligatoria en host Windows antes de activar el túnel
+## 3. Verificación de energía y compilación en Windows (`alternativa A`)
 
-1. **Evitar suspensión automática del equipo:** comprobar y desactivar temporalmente hibernación/suspensión en corriente alterna mientras `lumaes-commercial` deba responder webhooks o consola:
-   ```powershell
-   powercfg /change standby-timeout-ac 0
-   powercfg /change hibernate-timeout-ac 0
-   ```
-2. **Construcción verificada de imagen:** `docker compose -f infrastructure/docker/compose.commercial.yaml build provision` (`lumaescommercial:2a` ya construida y probada).
-3. **Validación de sintaxis Compose combinada:** comprobada con `configs --quiet` exit `0` uniendo `compose.commercial.yaml` + `compose.commercial.windows.yaml` + `compose.commercial.tunnel.yaml`.
+1. **Energía comprobada (`powercfg`):** `STANDBYIDLE=0` e `HIBERNATEIDLE=0` en corriente alterna (`AC`).
+2. **Construcción verificada de imagen:** `docker build -f infrastructure/commercial/Dockerfile -t lumaescommercial:2a .` (`sha256:480abfef...`, aprobada tras el último cambio).
+3. **Validación de sintaxis Compose combinada:** comprobada con `config --quiet` y `cloudflared ... ingress validate` (`Validating rules from /etc/cloudflared/config.yml OK`).

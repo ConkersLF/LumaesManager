@@ -1,12 +1,13 @@
 # Aprovisionamiento privado e interactivo del entorno comercial Lumaes Manager (Windows + Docker Desktop).
 # Nunca pasa secretos por argumentos CLI, variables de entorno ni archivos versionados: usa unicamente stdin en memoria.
 param(
-  [ValidateSet('Provision', 'InstallTunnelJson', 'InstallClientSecret', 'Status')]
+  [ValidateSet('Provision', 'VerifyProvision', 'InstallTunnelJson', 'InstallClientSecret', 'VerifyClientSecret', 'AddEgress', 'VerifyEgress', 'Status')]
   [string]$Action = 'Provision',
   [string]$ProjectName = 'lumaescommercial',
   [string]$TunnelJsonPath = '',
   [switch]$ReplaceTunnelJson,
-  [bool]$WithWindowsSubnets = $true
+  [bool]$WithWindowsSubnets = $true,
+  [string[]]$ExtraComposeFiles = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +18,16 @@ $repo = Split-Path $PSScriptRoot
 $composeArgs = @('compose', '-p', $ProjectName, '-f', (Join-Path $repo 'infrastructure\docker\compose.commercial.yaml'))
 if ($WithWindowsSubnets) {
   $composeArgs += @('-f', (Join-Path $repo 'infrastructure\docker\compose.commercial.windows.yaml'))
+}
+$egressArgs = $composeArgs + @('-f', (Join-Path $repo 'infrastructure\docker\compose.commercial.egress.yaml'))
+if ($WithWindowsSubnets) {
+  $egressArgs += @('-f', (Join-Path $repo 'infrastructure\docker\compose.commercial.egress.windows.yaml'))
+}
+foreach ($extraFile in $ExtraComposeFiles) {
+  if (-not [string]::IsNullOrWhiteSpace($extraFile)) {
+    $composeArgs += @('-f', $extraFile)
+    $egressArgs += @('-f', $extraFile)
+  }
 }
 
 function ConvertFrom-SecurePlain([Security.SecureString]$Sec) {
@@ -41,12 +52,49 @@ function Assert-ExternalFile([string]$PathValue) {
 }
 
 function Test-SecretVolumePermissions {
-  $script = 'set -e; stat -c "%u:%g %a %n" /keys/web/config /keys/api/config /keys/api/vault_keys /keys/receiver/config /keys/proxy/config /keys/admin/config; if [ -f /keys/api/client ]; then stat -c "%u:%g %a %n" /keys/api/client; else echo "client_deferred=true"; fi; if [ -f /keys/tunnel/proxy.crt ]; then stat -c "%u:%g %a %n" /keys/tunnel/proxy.crt; fi; if [ -f /keys/tunnel/tunnel.json ]; then stat -c "%u:%g %a %n" /keys/tunnel/tunnel.json; fi'
-  $checkArgs = $composeArgs + @('run', '--no-deps', '--rm', '--entrypoint', 'sh', '-T', 'provision', '-c', $script)
-  $out = & docker @checkArgs
-  if ($LASTEXITCODE -ne 0) { throw 'Fallo la verificacion POSIX de permisos en volumenes Linux.' }
-  Write-Host 'Permisos POSIX verificados en volumenes Docker:' -ForegroundColor Green
-  $out | ForEach-Object { Write-Host "  $_" }
+  param([ValidateSet('closed','client','tunnel')][string]$Mode = 'closed')
+  if ($ProjectName -cnotmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Invalid Compose project.' }
+  $source = Join-Path $repo 'infrastructure\commercial'
+  if (-not (Test-Path -LiteralPath (Join-Path $source 'verify-provision.cjs') -PathType Leaf)) { throw 'Missing verifier.' }
+
+  # Inspect first. Never invoke compose run/up on an unverified installation.
+  $map = [ordered]@{pgkey='pg';rediskey='redis';admin='admin';webkey='web';proxykey='proxy';apikey='api';receiverkey='receiver';tunnelkey='tunnel'}
+  $run = @('run','--rm','--pull=never','--read-only','--user','0:0','--cap-drop=ALL','--cap-add=DAC_OVERRIDE','--cap-add=SETGID','--cap-add=SETUID',
+    '--security-opt=no-new-privileges','--log-driver=none','-e','ML_MODE=PREPARACION','--entrypoint','node','--mount',"type=bind,src=$source,dst=/verify,readonly")
+  foreach ($key in (@($map.Keys) + @('pgdata'))) {
+    $name = $ProjectName + '_' + $key
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $json = & docker volume inspect --format '{{json .Labels}}' $name 2>$null } finally { $ErrorActionPreference = $prevEap }
+    if ($LASTEXITCODE -ne 0 -or -not $json) { throw "Missing volume $key. No changes made." }
+    $labels = $json | ConvertFrom-Json
+    if ($labels.'com.docker.compose.project' -cne $ProjectName -or $labels.'com.docker.compose.volume' -cne $key) { throw "Volume binding mismatch: $key" }
+    if ($key -ne 'pgdata') { $run += @('--mount',"type=volume,src=$name,dst=/keys/$($map[$key]),readonly,volume-nocopy") }
+  }
+  if ($Mode -eq 'closed') {
+    $active = @(& docker ps --filter "label=com.docker.compose.project=$ProjectName" --format '{{.ID}}')
+    if ($LASTEXITCODE -ne 0 -or $active.Count -ne 1) { throw 'Expected only an active PostgreSQL service. Inspect without restarting.' }
+    $pg = $active[0]
+    $labels = & docker inspect --format '{{json .Config.Labels}}' $pg | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $labels.'com.docker.compose.service' -cne 'postgres') { throw 'PostgreSQL not identified.' }
+    $health = & docker inspect --format '{{.State.Health.Status}}' $pg
+    if ($LASTEXITCODE -ne 0 -or $health -ne 'healthy') { throw 'PostgreSQL not healthy.' }
+    $mounts = & docker inspect --format '{{json .Mounts}}' $pg | ConvertFrom-Json
+    foreach ($key in 'pgdata','pgkey') {
+      if (@($mounts | Where-Object { $_.Name -ceq ($ProjectName+'_'+$key) }).Count -ne 1) { throw 'Unexpected PostgreSQL volumes.' }
+    }
+    $ports = & docker port $pg
+    if ($LASTEXITCODE -ne 0 -or $ports) { throw 'Published ports or inspection failure.' }
+    $run += @('--network',"container:$pg")
+  } else { $run += @('--network','none') }
+  $run += @('lumaescommercial:2a','/verify/verify-provision.cjs',$Mode)
+  & docker @run
+  if ($LASTEXITCODE -ne 0) { throw 'Verification blocked. Do not repeat Provision.' }
+}
+
+if ($Action -eq 'VerifyProvision') {
+  Test-SecretVolumePermissions -Mode closed
+  exit 0
 }
 
 if ($Action -eq 'Status') {
@@ -71,7 +119,31 @@ if ($Action -eq 'InstallClientSecret') {
     $payload = $null
     [GC]::Collect()
   }
-  Test-SecretVolumePermissions
+  Test-SecretVolumePermissions -Mode client
+  exit 0
+}
+
+if ($Action -eq 'VerifyClientSecret') {
+  & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-client'))
+  if ($LASTEXITCODE -ne 0) { throw 'Client Secret no instalado o invalido en /keys/api/client.' }
+  exit 0
+}
+
+if ($Action -eq 'AddEgress') {
+  & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', 'provision', 'add-egress'))
+  if ($LASTEXITCODE -ne 0) { throw 'Aprovisionamiento aditivo de egress rechazado.' }
+  & docker @($egressArgs + @('--profile', 'install', 'up', '-d', '--wait', 'postgres'))
+  if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL comercial no disponible para upgrade_v3.' }
+  '{}' | & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'upgrade_v3'))
+  if ($LASTEXITCODE -ne 0) { throw 'Actualizacion SQL aditiva guard_v3 fallida.' }
+  & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-egress'))
+  if ($LASTEXITCODE -ne 0) { throw 'Verificacion de secretos egress fallida.' }
+  exit 0
+}
+
+if ($Action -eq 'VerifyEgress') {
+  & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-egress'))
+  if ($LASTEXITCODE -ne 0) { throw 'Verificacion de egress fallida.' }
   exit 0
 }
 
@@ -90,7 +162,7 @@ if ($Action -eq 'InstallTunnelJson') {
     $payload = $null
     [GC]::Collect()
   }
-  Test-SecretVolumePermissions
+  Test-SecretVolumePermissions -Mode tunnel
   exit 0
 }
 

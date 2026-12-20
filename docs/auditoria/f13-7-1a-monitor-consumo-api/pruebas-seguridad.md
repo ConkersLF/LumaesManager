@@ -1,0 +1,16 @@
+# Pruebas de seguridad verificadas
+
+| Vector de prueba | Comportamiento esperado | Evidencia ejecutada y resultado |
+|---|---|---|
+| **Acceso SSR sin sesión a `?vista=consumo`** | Redirección `307` hacia `/login` desde `web:3000`. | Verificado en `f1371a-visual.cjs` (`status = 307`). |
+| **Acceso API/BFF sin sesión a `/api/admin/api-usage`** | Rechazo `401 session_required` (y `401`/`403` en Fastify `/admin/api-usage`). | Verificado en `f1371a-visual.cjs` (`401`) y `api-usage.test.ts`. |
+| **Sesión OWNER revocada** | Rechazo `403` (`owner_required`). | Verificado en vivo contra PostgreSQL en `api-usage.test.ts`. |
+| **Host/Origen no autorizados (`Host: localhost:3000`)** | Rechazo `403 denied`. | Verificado en `f1371a-visual.cjs` vía socket HTTP directo (`status = 403`). |
+| **Cabeceras de suplantación (`x-user-id`, `x-user-role: OWNER`)** | Rechazo `403 denied` aun con sesión válida o sin sesión. | Verificado en `f1371a-visual.cjs` (`403`) y `api-usage.test.ts` (`app.inject` `403`). |
+| **Métodos de escritura (`HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`)** | Rechazo `405 method` en BFF y `404` (`exposeHeadRoute: false` / GET-only) en Fastify. | Verificado para los 5 métodos en `f1371a-visual.cjs` (anónimo y autenticado) y `POST` en `api-usage.test.ts`. |
+| **Fuera de ámbito privado (`FRONTEND_TEST != private`)** | Rechazo `403`. | Verificado en `api-usage.test.ts` (`process.env.FRONTEND_TEST = 'off'`). |
+| **Inyección / manipulación de filtros** | Rechazo `400`: `preset=invalid`, `installationId=123`, parámetros duplicados, `endpoint=/orders/12345678`, query string en endpoint, `from > to`, rango `> 366d`, `limit=99`, `page=0`, `page=501`, `httpStatus=999`, `method=DELETE`. | Verificado en `api-usage.test.ts` (16 casos) y `f1371a-visual.cjs` (9 casos en vivo contra BFF). |
+| **Separación de privilegios SQL (`lumaes_audit_ro`)** | `has_table_privilege`: `SELECT=true`, `INSERT/UPDATE/DELETE=false` para `lumaes_audit_ro`; `UPDATE/DELETE=false` para `lumaes_app`; fallo explícito al intentar `INSERT` dentro de transacción `READ ONLY` + `SET LOCAL ROLE lumaes_audit_ro`. | Verificado con `f1371a-extension.ps1` (`privileges=t,f,f,f,f,f`) y prueba de integración PostgreSQL en `api-usage.test.ts`. |
+| **Aislamiento entre instalaciones y negocios** | Filas de otra `installation_id` o `business_id` excluidas en SQL y agregador. | Verificado en `api-usage.test.ts` y `WHERE business_id = ... AND installation_id = ... AND synthetic = true`. |
+| **Fallo / caída de PostgreSQL o backend API** | Respuesta `503 unavailable` en BFF y `503` sin cuerpo en API, sin fugas ni stack traces. | Verificado con `lumaaudit155-api-1` detenido (`api-usage 503 unavailable OK`) y mock `failingDb` en `api-usage.test.ts`. |
+| **Ausencia de secretos en respuestas y UI** | Verificación automática de ausencia de `CLIENT_SECRET`, tokens con prefijo `Bearer` / `TG-` / `APP_USR-`, cabeceras `Authorization`, cookie `lumaes_session`, parámetros de código OAuth en URL, `access_token` y `refresh_token` en DOM y payload JSON, además de `Cache-Control: private, no-store` y `Referrer-Policy: no-referrer`. | Verificado en `f1371a-visual.cjs` (`ensureNoSecrets`), `route.ts` y `api-usage-monitor.test.ts`. |

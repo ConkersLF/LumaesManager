@@ -1,22 +1,19 @@
-# F10.2B.2B · Validación pública controlada (pendiente de ventana autorizada)
+# F10.2B.2B · Validación pública controlada (EJECUTADA EN `ML_MODE=PREPARACION`)
 
-> **Estado: NO EJECUTADA.** Durante esta actividad **no** se autorizó ni se ejecutó la publicación en Cloudflare/DNS ni se ingresaron credenciales privadas en `lumaescommercial`. Todas las comprobaciones públicas deberán ejecutarse únicamente después de que el propietario complete [guia-propietario.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/guia-propietario.md) y autorice explícitamente la ventana de verificación externa en **`ML_MODE=PREPARACION`**.
+> **Estado: APROBADA.** Tras completar el propietario el aprovisionamiento, respaldo externo en Google Drive y políticas de Cloudflare (`Access + MFA`, `Cache Bypass`, `WAF`), se autorizó `TunnelUp` y se ejecutaron todas las comprobaciones públicas no comerciales en **`ML_MODE=PREPARACION`**, sin `Client Secret` ni consultas a Mercado Libre.
 
-## 1. Diferencia entre validación privada completada y validación externa pendiente
+## 1. Diferencia entre validación privada y validación pública ejecutada
 
-- **Ya verificado en bucle interno HTTPS/Docker:** `server.cjs` (`proxy`/`web`/`api`/`receiver`), TLS SAN (`ERR_TLS_CERT_ALTNAME_INVALID`), `404` en `demo.lumaes.store` y rutas arbitrarias (`/lab`, `/admin/sales`), `403` en `prepare`/`callback`/`/start` bajo `PREPARACION`, botón `<button disabled>Conectar</button>`, roles SQL negativos (`10` consultas `42501`) y latencia local de recepción (`4.205 ms` P95).
-- **Pendiente de verificación real en Internet (tras autorización del propietario):**
-  1. Resolución DNS proxyeada Cloudflare para `manager.lumaes.store` y `api.lumaes.store`.
-  2. Certificados HTTPS Edge válidos emitidos por Cloudflare y conexión mTLS/CA verificada `cloudflared` → `https://proxy:8443` sin `noTLSVerify`.
-  3. Desafío **Cloudflare Access + MFA** previo a alcanzar `https://manager.lumaes.store/integracion/mercadolibre`.
-  4. Login `OWNER` correcto → vista `Preparación` con botón deshabilitado (`ML_MODE=PREPARACION`).
-  5. Sin desafío interactivo Access:
-     - `GET https://api.lumaes.store/auth/mercadolibre/prepare?state=probe` → HTTP **`403`** y `cache-control: no-store`.
-     - `GET https://api.lumaes.store/auth/mercadolibre/callback?state=probe` → HTTP **`403`** y `cache-control: no-store`.
-     - `POST https://api.lumaes.store/webhooks/mercadolibre` con cuerpo inválido o `application_id` ajeno → HTTP **`400`** (nunca desafío HTML Access) + ensayo único no comercial con envelope sintético permitido o verificación de rechazo controlado sin contaminar ventas reales.
-     - `GET https://api.lumaes.store/cualquier-ruta` y `https://demo.lumaes.store/` → HTTP **`404`**.
-  6. Comprobación externa de puertos en IP pública del propietario: puerto `5432`, `6379` y `8443` no accesibles directamente.
-  7. `rem.lumaes.store` operando normalmente sin interrupción ni alteración.
+- **Validación privada previa:** `server.cjs`, mTLS, cuotas `preserve()`, `14/14` escenarios OAuth Chromium, `rehydrate` y `lumb2aprivate` P95 `4.205 ms`.
+- **Validación real en Internet observada (`lumaescommercial-connector-1` conectado vía `4` enlaces QUIC):**
+  1. **Resolución DNS y TLS borde/origen:** `manager.lumaes.store` y `api.lumaes.store` resuelven vía Cloudflare (`noTLSVerify: false` validado contra `proxy:8443` sin errores TLS).
+  2. **Protección Access + MFA en `manager.lumaes.store`:** `GET https://manager.lumaes.store/integracion/mercadolibre` sin sesión → **`HTTP 302`** hacia `plain-limit-0b20.cloudflareaccess.com/cdn-cgi/access/login/manager.lumaes.store`. Tras Google + TOTP MFA + login `OWNER`, muestra **`Preparación`** con botón **`Conectar` deshabilitado**.
+  3. **Rutas de `api.lumaes.store` sin desafío interactivo Access:**
+     - `GET https://api.lumaes.store/auth/mercadolibre/prepare?state=probe_non_sensitive` → **`HTTP 403`** (`cache-control: no-store`, `cf-cache-status: DYNAMIC`).
+     - `GET https://api.lumaes.store/auth/mercadolibre/callback?state=probe_non_sensitive` → **`HTTP 403`** (`cache-control: no-store`, `cf-cache-status: DYNAMIC`).
+     - `POST https://api.lumaes.store/webhooks/mercadolibre` con JSON inválido y con `application_id` sintético ajeno (`9999999`) → **`HTTP 400`** (`cache-control: no-store`, `cf-cache-status: DYNAMIC`; WAF no bloqueó el endpoint ni generó `403`/HTML).
+     - `GET https://api.lumaes.store/webhooks/mercadolibre` y `GET https://api.lumaes.store/no-existe` → **`HTTP 404`**; `demo.lumaes.store` → **`NXDOMAIN`**.
+  4. **Puertos en host y servicios del propietario:** `VerifyClosed` (`0` puertos host en los `7` contenedores comerciales), `NO_HOST_PORTS_5432_6379_8443_LISTENING`, `quarantine` con `notices=0, flows=0, permissions=0, journal=0, api_audit=0` y **`https://rem.lumaes.store/`** en `HTTP 302` intacto.
 
 ## 2. Prohibiciones durante la comprobación pública de F10.2B.2B
 

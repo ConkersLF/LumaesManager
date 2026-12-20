@@ -1,19 +1,14 @@
-# F10.2B.2B · Lista de validación desde computadora, teléfono móvil y red externa
+# F10.2B.2B · Validación desde computadora, teléfono móvil y red externa (EJECUTADA)
 
-> **Estado: NO EJECUTADA.** Pendiente de completar primero la publicación externa autorizada descrita en [validacion-publica.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/validacion-publica.md).
+> **Estado: APROBADA.** Comprobada presencialmente por el propietario tanto en navegador de escritorio como en teléfono móvil desde red externa (datos celulares), manteniendo `ML_MODE=PREPARACION`, cero puertos abiertos en router y cero operaciones reales.
 
-## Procedimiento para ejecutar cuando el propietario publique el túnel
+## Resultados reales comprobados
 
-1. **Navegador de escritorio en red local (o VPN/hotspot):**
-   - Abrir `https://manager.lumaes.store/integracion/mercadolibre`.
-   - Verificar aparición de pantalla **Cloudflare Access** + autenticación **MFA**.
-   - Iniciar sesión administrativa con usuario **`OWNER`** y contraseña privada (`>= 20` caracteres).
-   - Confirmar título `Mercado Libre`, estado `Preparación`, botón **`Conectar` deshabilitado** y cabecera sin almacenamiento en caché (`no-store`).
-   - Abrir `https://demo.lumaes.store/` → verificar respuesta **HTTP `404`** (sin interfaz ni fugas).
-2. **Teléfono móvil desde datos celulares (red externa ajena a la LAN doméstica):**
-   - Confirmar que el panel **no** depende de IPs LAN ni de puertos abiertos en el router (`0` reglas port-forwarding).
-   - Verificar rechazo **Cloudflare Access** si se usa una cuenta no incluida en la política **Allow** y exigir **MFA** con cuenta autorizada.
-   - Repetir acceso `OWNER`, comprobar legibilidad responsive del formulario mínimo de cuarentena y cerrar sesión (`POST /logout` cuando aplique / expiración de cookie).
-   - Comprobar en paralelo que `https://rem.lumaes.store` (Guacamole) mantiene su funcionamiento normal independiente.
-3. **Verificación posterior de logs del equipo:**
-   - Inspeccionar `docker compose -p lumaescommercial ... logs --tail 50` para confirmar **ausencia absoluta** de query strings OAuth, contraseñas, cookies o errores TLS en `connector`.
+1. **Navegador de escritorio (`https://manager.lumaes.store/integracion/mercadolibre`):**
+   - Superó **Cloudflare Access** (Google Auth) y registro/verificación **MFA TOTP** (Google/Microsoft Authenticator, habilitando `App Launcher` con política `Solo Luis` y `Deshabilitar MFA` solo en dicho portal para permitir el registro inicial).
+   - Login **`OWNER`** autenticado contra `web` → mostró título `Mercado Libre`, estado **`Preparación`** y botón **`Conectar` deshabilitado**.
+2. **Teléfono móvil desde datos celulares (red móvil externa ajena a LAN):**
+   - Acceso a `https://manager.lumaes.store/integracion/mercadolibre` superó Access + MFA + login **`OWNER`**, presentando la misma vista **`Preparación`** legible en pantalla móvil sin puertos expuestos en el router (`0` reglas NAT/port-forwarding).
+3. **Auditoría posterior de logs y base de datos (`lumaescommercial`):**
+   - `LIVE_QUARANTINE`: `PREPARACION | stopped=false | gen=1 | n=0 | f=0 | p=0 | j=0 | sessions=2 | audit=0` (únicamente las `2` sesiones administrativas `OWNER` de PC y móvil).
+   - `docker logs` en `proxy`, `web`, `api`, `receiver` y `connector`: **cero** registros de query strings, cookies, contraseñas, tokens o errores TLS.

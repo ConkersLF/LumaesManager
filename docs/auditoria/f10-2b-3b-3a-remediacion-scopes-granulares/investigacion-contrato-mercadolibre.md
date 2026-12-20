@@ -1,0 +1,10 @@
+# F10.2B.3B.3A · Contrato investigado
+
+El portal no permitió la apertura directa de las cuatro páginas por el lector automático. Se consultaron resultados indexados del propio dominio y variantes oficiales del portal. No se usó una API comercial ni DevCenter.
+
+- [Primeros pasos](https://developers.mercadolibre.com.mx/es_mx/primeros-pasos-in-house) distingue lectura, escritura, acceso sin conexión y permisos por función.
+- [Gestión de aplicaciones](https://developers.mercadolibre.com.mx/es_mx/gestiona-tus-aplicaciones) y [guía in-house](https://developers.mercadolibre.com.mx/primeros-pasos-in-house) permiten considerar GET /applications/$APP_ID para verificar configuración y detectar permisos urn:mp: incompatibles con la separación de negocios. No acredita por sí solo qué concedió un vendedor. No se llamó y sigue fuera de la política interna.
+- [Autenticación](https://developers.mercadolibre.com.mx/en_us/authentication-and-authorization) documenta autorización, canje y permisos básicos. [Usuarios y aplicaciones](https://developers.mercadolibre.com.mx/es_mx/usuarios-y-aplicaciones) contextualiza la relación usuario-aplicación. El recurso de identidad usa el token de acceso vinculado y exige éxito y coincidencia de identificadores.
+- [Permisos funcionales](https://developers.mercadolibre.com.mx/es_mx/permisos-funcionales) diferencia operación por recurso y nivel de acceso. No se encontró tabla oficial inequívoca que traduzca los permisos de esta instalación en una combinación exacta de URN.
+- [RFC 6749 §3.3](https://www.rfc-editor.org/rfc/rfc6749.html#section-3.3) define tokens ASCII sensibles a mayúsculas separados por SP. [§5.1](https://www.rfc-editor.org/rfc/rfc6749.html#section-5.1) admite omisión si coincide con lo solicitado. Aquí no se envía ni acredita un conjunto explícito que permita inferencia.
+- [Ejemplo comunitario](https://es.stackoverflow.com/questions/634244/) muestra cadenas administrativas y de marketplace en otra integración. No constituye un contrato, un permiso propio ni evidencia de los 375 caracteres. Ningún ejemplo comunitario se habilitó.

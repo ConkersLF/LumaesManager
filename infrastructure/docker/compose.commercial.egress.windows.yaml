@@ -1,0 +1,10 @@
+# Subredes deterministicas para compose.commercial.egress.yaml en Docker Desktop Windows.
+networks:
+  egress_net:
+    ipam:
+      config:
+        - subnet: 10.247.145.160/28
+  egress_wan:
+    ipam:
+      config:
+        - subnet: 10.247.145.176/28

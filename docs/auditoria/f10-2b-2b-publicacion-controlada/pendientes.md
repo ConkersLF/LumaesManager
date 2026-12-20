@@ -1,13 +1,13 @@
 # F10.2B.2B · Pendientes, acciones del propietario y limitaciones documentadas
 
-## 1. Acciones pendientes exclusivas del propietario para cerrar `F10.2B.2B`
+## 1. Acciones de cierre completadas en `F10.2B.2B`
 
-1. **Ajuste de energía en Windows 11 Pro (Alternativa A):** desactivar `standby-timeout-ac` e `hibernate-timeout-ac` actualmente fijados en `10 800 s` (`3 horas`) si la instancia permanecerá publicada de forma continua.
-2. **Checkpoint Git opcional:** crear el commit/tag propuesto en [revision-reproducible.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/revision-reproducible.md) antes de abrir ventana pública.
-3. **Aprovisionamiento inicial privado de `lumaescommercial`:** ejecutar `.\scripts\commercial-provision.ps1 -Action Provision` ingresando `Seller ID` y contraseña `OWNER` >= 20 caracteres (con `Client Secret` diferido `[S]`).
-4. **Respaldo cifrado externo real:** generar clave con `-Action GenerateKey`, guardarla en bóveda aparte y exportar copia con `-Action Backup` hacia un destino fuera del equipo (`USB cifrado` o nube cifrada del propietario).
-5. **Publicación Cloudflare en ventana autorizada:** crear túnel independiente `lumaes-commercial`, importar `<UUID>.json` con `-Action InstallTunnelJson`, configurar DNS (`manager` y `api`), Cloudflare Access + MFA, Cache Bypass y WAF IP Rate Limit, y arrancar con `-Action TunnelUp`.
-6. **Validaciones externas públicas y móviles:** ejecutar y registrar las pruebas no comerciales de [validacion-publica.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/validacion-publica.md) y [validacion-movil.md](file:///D:/Desarrollo/LumaesManager/docs/auditoria/f10-2b-2b-publicacion-controlada/validacion-movil.md) confirmando `PREPARACION` y rechazo de rutas arbitrarias.
+1. [x] **Ajuste de energía en Windows 11 Pro (Alternativa A):** comprobado `STANDBYIDLE=0` e `HIBERNATEIDLE=0` en corriente alterna.
+2. [x] **Checkpoint previo a publicación:** creado `checkpoint-f10-2b-prepublicacion-comercial` (`d663dafeca42dd5b4b6214a7779bf5c6a30de5d3`).
+3. [x] **Aprovisionamiento inicial privado de `lumaescommercial`:** completado en `PREPARACION` con `CLIENT_DEFERRED` y verificado (`F10.2B.2B.1`).
+4. [x] **Respaldo cifrado externo real:** `lumaescommercial-prep-20261217-155000.box` (`1595` B) exportado, verificado y copiado a `G:\Mi unidad\RespaldosLumaes\` con clave custodiada fuera de Drive/Papelera (`F10.2B.2B.2`).
+5. [x] **Publicación Cloudflare en ventana autorizada:** túnel `lumaes-commercial` creado e importado (`InstallTunnelJson`), DNS `manager`/`api` activos, Cloudflare Access + Google + TOTP MFA obligatorio, Cache Bypass, WAF Rate Limit (`120 POST / 10 s`) y `TunnelUp` activo con `4` enlaces QUIC (`dfw08`/`dfw06`/`qro02`).
+6. [x] **Validaciones externas públicas y móviles:** comprobadas por HTTPS automatizado y por el propietario en PC + teléfono celular mostrando `Preparación` con botón `Conectar` deshabilitado (`sessions=2`, `ZERO_ACTIVITY`).
 
 ## 2. Bloqueos deliberados mantenidos
 

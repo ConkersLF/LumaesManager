@@ -5,9 +5,12 @@ const net = require('node:net');
 const dns = require('node:dns');
 const crypto = require('node:crypto');
 const { check } = require('./common.cjs');
+const { validateOAuthScopes } = require('./scope-policy.cjs');
 
 const ORIGIN = 'https://api.mercadolibre.com';
+const DEFAULT_REDIRECT_URI = 'https://api.lumaes.store/auth/mercadolibre/callback';
 const ALLOWED_EXCHANGE_KEYS = new Set(['grant_type', 'client_id', 'client_secret', 'code', 'code_verifier', 'redirect_uri']);
+const REQUIRED_EXCHANGE_KEYS = ['grant_type', 'client_id', 'client_secret', 'code', 'code_verifier', 'redirect_uri'];
 
 function isPublicIpv4(ip) {
   const parts = ip.split('.').map(Number);
@@ -65,7 +68,7 @@ function createPinnedLookup(resolver = dns.promises.lookup) {
   };
 }
 
-function classifyAndValidate(method, rawUrl, opts = {}, stateMode = 'PREPARACION') {
+function classifyAndValidate(method, rawUrl, opts = {}, stateMode = 'PREPARACION', policyConfig = {}) {
   const m = String(method || '').toUpperCase();
   if (stateMode !== 'AUTORIZACION_PUNTUAL') {
     const err = Error('egress_denied');
@@ -122,8 +125,44 @@ function classifyAndValidate(method, rawUrl, opts = {}, stateMode = 'PREPARACION
       throw err;
     }
     const keys = [...form.keys()];
-    const allAllowed = keys.length > 0 && new Set(keys).size === keys.length && keys.every(k => ALLOWED_EXCHANGE_KEYS.has(k));
+    const keySet = new Set(keys);
+    const allAllowed =
+      keys.length === REQUIRED_EXCHANGE_KEYS.length &&
+      keySet.size === REQUIRED_EXCHANGE_KEYS.length &&
+      keys.every(k => ALLOWED_EXCHANGE_KEYS.has(k)) &&
+      REQUIRED_EXCHANGE_KEYS.every(k => keySet.has(k) && String(form.get(k) || '').length > 0);
     if (gt !== 'authorization_code' || !allAllowed) {
+      const err = Error('egress_denied');
+      err.blockReason = 'invalid_grant_params';
+      err.operation = 'oauth_exchange';
+      err.normalizedPath = '/oauth/token';
+      throw err;
+    }
+    const clientId = form.get('client_id');
+    const redirectUri = form.get('redirect_uri');
+    const expectedRedirect = policyConfig.expectedRedirectUri || DEFAULT_REDIRECT_URI;
+    if (
+      !/^[1-9]\d{0,19}$/.test(clientId) ||
+      (policyConfig.expectedClientId && clientId !== policyConfig.expectedClientId)
+    ) {
+      const err = Error('egress_denied');
+      err.blockReason = 'invalid_client_id';
+      err.operation = 'oauth_exchange';
+      err.normalizedPath = '/oauth/token';
+      throw err;
+    }
+    if (redirectUri !== expectedRedirect) {
+      const err = Error('egress_denied');
+      err.blockReason = 'invalid_redirect_uri';
+      err.operation = 'oauth_exchange';
+      err.normalizedPath = '/oauth/token';
+      throw err;
+    }
+    if (
+      !/^[!-~]{1,4096}$/.test(form.get('client_secret')) ||
+      !/^[\w.-]{1,2048}$/.test(form.get('code')) ||
+      !(policyConfig.strictPkce ? /^[\w.~-]{43,128}$/ : /^[\w.~-]{1,256}$/).test(form.get('code_verifier'))
+    ) {
       const err = Error('egress_denied');
       err.blockReason = 'invalid_grant_params';
       err.operation = 'oauth_exchange';
@@ -152,16 +191,35 @@ function classifyAndValidate(method, rawUrl, opts = {}, stateMode = 'PREPARACION
   throw err;
 }
 
+function buildSafeUpstreamHeaders(plan, rawHeaders = {}) {
+  const h = rawHeaders && typeof rawHeaders === 'object' ? rawHeaders : {};
+  if (plan.operation === 'oauth_exchange') {
+    return {
+      accept: 'application/json',
+      'content-type': 'application/x-www-form-urlencoded',
+    };
+  }
+  if (plan.operation === 'users_me') {
+    const auth = h.authorization || h.Authorization;
+    return {
+      accept: 'application/json',
+      authorization: auth,
+    };
+  }
+  return { accept: 'application/json' };
+}
+
 function sanitizeAuditEntry(entry) {
+  const cleanText = v => String(v || '').replace(/[\x00-\x1f\x7f]/g, '');
   return {
-    operation: String(entry.operation || 'unknown').slice(0, 64),
+    operation: cleanText(entry.operation || 'unknown').slice(0, 64),
     method: entry.method === 'POST' ? 'POST' : 'GET',
-    normalizedPath: String(entry.normalizedPath || '/').split('?')[0].slice(0, 128),
+    normalizedPath: cleanText(entry.normalizedPath || '/').split('?')[0].slice(0, 128),
     durationMs: Math.max(0, Math.round(Number(entry.durationMs || 0))),
     httpStatus: Number.isInteger(entry.httpStatus) ? entry.httpStatus : null,
-    blockReason: entry.blockReason ? String(entry.blockReason).slice(0, 64) : null,
-    component: String(entry.component || 'api').slice(0, 32),
-    correlationId: String(entry.correlationId || crypto.randomUUID()).slice(0, 64),
+    blockReason: entry.blockReason ? cleanText(entry.blockReason).slice(0, 64) : null,
+    component: cleanText(entry.component || 'api').slice(0, 32),
+    correlationId: cleanText(entry.correlationId || crypto.randomUUID()).slice(0, 64),
     attempt: Math.max(1, Math.round(Number(entry.attempt || 1))),
   };
 }
@@ -185,6 +243,7 @@ async function recordAudit(db, entry, fallbackLog = null) {
         ],
       );
     } catch {
+      console.error(JSON.stringify({ event: 'api_audit_fallback', ...safe }));
       if (fallbackLog) fallbackLog.push(safe);
     }
   } else if (fallbackLog) {
@@ -197,29 +256,104 @@ function createMediator(config = {}) {
   const {
     db = null,
     installationId = null,
+    expectedSeller = null,
+    expectedClientId = null,
+    expectedRedirectUri = DEFAULT_REDIRECT_URI,
+    enforceWindowDb = false,
+    bindUserToken = true,
     getGrant = () => ({ mode: 'PREPARACION', generation: 0, expires: 0 }),
     transport = null,
     resolver = dns.promises.lookup,
+    ca = null,
     component = 'egress_mediator',
     memoryAudit = [],
   } = config;
 
   const pinnedLookup = createPinnedLookup(resolver);
+  const boundTokens = new Map();
 
   async function mediate(method, rawUrl, opts = {}, meta = {}) {
     const start = performance.now();
-    const grant = typeof getGrant === 'function' ? await getGrant() : getGrant;
     const correlationId = meta.correlationId || crypto.randomUUID();
-    const attempt = meta.attempt || 1;
-    let plan;
+    const attempt = meta.attempt ?? 1;
+    let safeFallbackPath = '/';
     try {
-      plan = classifyAndValidate(method, rawUrl, opts, grant?.mode);
+      safeFallbackPath = new URL(String(rawUrl)).pathname.slice(0, 128) || '/';
+    } catch {
+      safeFallbackPath = '/';
+    }
+    let plan;
+    let dispatched = false;
+    let observedStatus = null;
+    try {
+      let grant;
+      try {
+        grant = typeof getGrant === 'function' ? await getGrant() : getGrant;
+      } catch {
+        const err = Error('egress_denied');
+        err.blockReason = 'audit_db_unavailable';
+        err.normalizedPath = safeFallbackPath;
+        throw err;
+      }
+      plan = classifyAndValidate(method, rawUrl, opts, grant?.mode, {
+        expectedClientId,
+        expectedRedirectUri,
+        strictPkce: Boolean(enforceWindowDb),
+      });
+      if (attempt !== 1) throw Object.assign(Error('egress_denied'), { blockReason: 'retry_denied' });
+      const safeHeaders = buildSafeUpstreamHeaders(plan, opts.headers);
+      const bindKey = enforceWindowDb ? String(meta.windowId || '') : '__default__';
+      if (bindUserToken && plan.operation === 'users_me') {
+        const bearer = String(safeHeaders.authorization || '').slice('Bearer '.length);
+        const bearerHash = crypto.createHash('sha256').update(bearer, 'utf8').digest();
+        const bound = boundTokens.get(bindKey);
+        boundTokens.delete(bindKey);
+        if (!bound || bound.expiresAt <= Date.now() || !crypto.timingSafeEqual(bearerHash, bound.hash)) {
+          const err = Error('egress_denied');
+          err.blockReason = 'token_binding_mismatch';
+          throw err;
+        }
+      }
       if (db && installationId) {
-        const inst = (await db.query('SELECT stopped,mode,generation FROM installation WHERE id=$1', [installationId])).rows[0];
+        let inst;
+        try {
+          inst = (await db.query('SELECT stopped,mode,generation,seller FROM installation WHERE id=$1', [installationId])).rows[0];
+        } catch {
+          const err = Error('egress_denied');
+          err.blockReason = 'audit_db_unavailable';
+          throw err;
+        }
         if (!inst || inst.stopped || inst.generation !== grant.generation || grant.expires <= Date.now()) {
           const err = Error('egress_denied');
           err.blockReason = inst?.stopped ? 'stop_active' : 'grant_invalid';
           throw err;
+        }
+        if (enforceWindowDb) {
+          if (typeof meta.windowId !== 'string' || !/^[0-9a-f-]{36}$/i.test(meta.windowId)) {
+            const err = Error('egress_denied');
+            err.blockReason = 'window_missing';
+            throw err;
+          }
+          let checkWin;
+          try {
+            checkWin = await db.query('SELECT allowed, block_reason FROM consume_egress_call($1,$2,$3,$4,$5)', [
+              meta.windowId,
+              plan.operation,
+              installationId,
+              inst.generation,
+              expectedSeller || inst.seller,
+            ]);
+          } catch {
+            const err = Error('egress_denied');
+            err.blockReason = 'audit_db_unavailable';
+            throw err;
+          }
+          const decision = checkWin.rows[0];
+          if (!decision || decision.allowed !== true) {
+            const err = Error('egress_denied');
+            err.blockReason = decision?.block_reason || 'window_denied';
+            throw err;
+          }
         }
       } else if (!grant || grant.expires <= Date.now()) {
         const err = Error('egress_denied');
@@ -229,33 +363,47 @@ function createMediator(config = {}) {
 
       let res;
       if (transport) {
+        dispatched = true;
         res = await transport(plan.url, {
           method: plan.method,
           redirect: 'error',
           signal: opts.signal || AbortSignal.timeout(3000),
           body: opts.body,
-          headers: opts.headers,
-        });
+          headers: safeHeaders,
+        }, { correlationId, attempt, windowId: meta.windowId });
       } else {
         const urlObj = new URL(plan.url);
+        const bodyText = opts.body ? opts.body.toString() : null;
+        if (bodyText !== null) safeHeaders['content-length'] = Buffer.byteLength(bodyText);
         res = await new Promise((resolve, reject) => {
+          let settled = false;
+          const finishErr = err => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(deadline);
+            reject(err);
+          };
           const req = https.request(
             {
+              agent: false,
               hostname: urlObj.hostname,
               port: 443,
               path: urlObj.pathname,
               method: plan.method,
               servername: urlObj.hostname,
+              minVersion: 'TLSv1.2',
               lookup: pinnedLookup,
-              headers: opts.headers || {},
+              ...(ca ? { ca } : {}),
+              headers: safeHeaders,
               timeout: 3000,
             },
             r => {
+              observedStatus = r.statusCode;
               if (r.statusCode >= 300 && r.statusCode < 400) {
                 r.destroy();
                 const err = Error('egress_denied');
                 err.blockReason = 'redirect_denied';
-                return reject(err);
+                return finishErr(err);
               }
               const chunks = [];
               let bytes = 0;
@@ -263,12 +411,17 @@ function createMediator(config = {}) {
                 bytes += chunk.length;
                 if (bytes > 65536) {
                   r.destroy();
-                  reject(Error('oversize'));
+                  const err = Error('oversize');
+                  err.blockReason = 'response_oversize';
+                  finishErr(err);
                   return;
                 }
                 chunks.push(chunk);
               });
               r.on('end', () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(deadline);
                 const rawText = Buffer.concat(chunks).toString('utf8');
                 resolve({
                   status: r.statusCode,
@@ -279,21 +432,63 @@ function createMediator(config = {}) {
               });
             },
           );
-          req.on('error', reject);
+          const deadline = setTimeout(() => {
+            req.destroy();
+            const err = Error('timeout');
+            err.blockReason = 'upstream_timeout';
+            finishErr(err);
+          }, 3500);
+          req.on('error', err => {
+            if (!err.blockReason && err.message === 'egress_denied') err.blockReason = 'egress_denied';
+            finishErr(err);
+          });
           req.on('timeout', () => {
             req.destroy();
-            reject(Error('timeout'));
+            const err = Error('timeout');
+            err.blockReason = 'upstream_timeout';
+            finishErr(err);
           });
-          if (opts.body) req.end(opts.body.toString());
+          dispatched = true;
+          if (bodyText !== null) req.end(bodyText);
           else req.end();
         });
       }
 
+      observedStatus = res.status;
       if (res.redirected || (res.status >= 300 && res.status < 400)) {
         const err = Error('egress_denied');
         err.blockReason = 'redirect_denied';
         throw err;
       }
+
+      const rawBodyText = await res.text();
+      if (bindUserToken && plan.operation === 'oauth_exchange' && res.status === 200) {
+        try {
+          const parsedToken = JSON.parse(rawBodyText, (k, v, context) =>
+            k === 'user_id' && typeof v === 'number' ? context.source : v);
+          if (enforceWindowDb) {
+            check(validateOAuthScopes(parsedToken.scope).ok && parsedToken.user_id === expectedSeller &&
+              parsedToken.token_type?.toLowerCase() === 'bearer' &&
+              typeof parsedToken.refresh_token === 'string' && /^[!-~]{1,4096}$/.test(parsedToken.refresh_token) &&
+              parsedToken.refresh_token !== parsedToken.access_token &&
+              Number.isSafeInteger(parsedToken.expires_in) && parsedToken.expires_in > 0 && parsedToken.expires_in <= 86400);
+          }
+          if (parsedToken && typeof parsedToken.access_token === 'string' && /^[!-~]{1,4096}$/.test(parsedToken.access_token)) {
+            boundTokens.set(bindKey, {
+              hash: crypto.createHash('sha256').update(parsedToken.access_token, 'utf8').digest(),
+              expiresAt: Date.now() + (enforceWindowDb ? Math.min(60000, parsedToken.expires_in * 1000 - (performance.now() - start)) : 60000),
+            });
+          }
+        } catch {
+          /* Upstream malformed JSON is rejected downstream by oauth.cjs without binding. */
+        }
+      }
+      const wrappedRes = {
+        status: res.status,
+        redirected: Boolean(res.redirected),
+        headers: res.headers,
+        text: async () => rawBodyText,
+      };
 
       await recordAudit(
         db,
@@ -310,7 +505,7 @@ function createMediator(config = {}) {
         },
         memoryAudit,
       );
-      return res;
+      return wrappedRes;
     } catch (e) {
       const reason = e?.blockReason || (e?.message === 'egress_denied' ? 'egress_denied' : 'transport_error');
       await recordAudit(
@@ -318,11 +513,13 @@ function createMediator(config = {}) {
         {
           operation: plan?.operation || e?.operation || 'denied',
           method: String(method || '').toUpperCase() === 'POST' ? 'POST' : 'GET',
-          normalizedPath: plan?.normalizedPath || e?.normalizedPath || '/',
+          normalizedPath: plan?.normalizedPath || e?.normalizedPath || safeFallbackPath,
           durationMs: performance.now() - start,
-          httpStatus: null,
+          httpStatus: observedStatus,
           blockReason: reason,
-          component,
+          // A transport invocation alone does not prove receipt by the provider.
+          component: component !== 'egress_mediator' || observedStatus !== null
+            ? component : dispatched && reason !== 'private_ip_denied' ? 'egress_uncertain' : 'egress_blocked',
           correlationId,
           attempt,
         },
@@ -336,7 +533,7 @@ function createMediator(config = {}) {
 }
 
 function startMediatorProcess(mediator, options = {}) {
-  const { tlsOptions = null, host = '127.0.0.1', port = 0 } = options;
+  const { tlsOptions = null, host = '127.0.0.1', port = 0, allowedPeerCn = null } = options;
   const handler = async (req, res) => {
     const respond = (code, data) => {
       if (!res.headersSent) {
@@ -345,6 +542,12 @@ function startMediatorProcess(mediator, options = {}) {
       }
     };
     try {
+      if (tlsOptions?.requestCert && !req.socket?.authorized) return respond(401, { error: 'mtls_required' });
+      if (req.method === 'GET' && req.url === '/__health_probe') return respond(200, { ok: true });
+      if (allowedPeerCn && tlsOptions?.requestCert) {
+        const peer = req.socket.getPeerCertificate?.();
+        if (!peer || peer.subject?.CN !== allowedPeerCn) return respond(401, { error: 'peer_denied' });
+      }
       if (req.method !== 'POST' || req.url !== '/mediate') return respond(404, { error: 'not_found' });
       const parts = [];
       let total = 0;
@@ -354,13 +557,17 @@ function startMediatorProcess(mediator, options = {}) {
         parts.push(chunk);
       }
       const payload = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return respond(400, { error: 'invalid_request' });
+      }
       const forwardOpts = {
-        headers: payload.headers || {},
+        headers: payload.headers && typeof payload.headers === 'object' ? payload.headers : {},
         body: payload.formBody ? new URLSearchParams(payload.formBody) : undefined,
       };
       const upstream = await mediator.mediate(payload.method, payload.url, forwardOpts, {
         correlationId: payload.correlationId,
         attempt: payload.attempt,
+        windowId: payload.windowId,
       });
       const bodyText = await upstream.text();
       return respond(200, {
@@ -384,6 +591,7 @@ module.exports = {
   ORIGIN,
   isPublicIp,
   createPinnedLookup,
+  buildSafeUpstreamHeaders,
   classifyAndValidate,
   sanitizeAuditEntry,
   recordAudit,

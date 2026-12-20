@@ -1,4 +1,5 @@
 import {registerOperational} from './operational';
+import {registerApiUsage} from './admin-api-usage';
 import {registerCatalog} from './admin-catalog';
 import {registerSnapshots} from './admin-sales';
 import 'reflect-metadata';
@@ -195,6 +196,7 @@ async function start() {
     registerSnapshots(server,app.get(Dependencies).db);
     registerCatalog(server,app.get(Dependencies).db);
     registerOperational(server,app.get(Dependencies).db);
+    registerApiUsage(server,app.get(Dependencies).db);
   }
   if(synthetic)registerInbox(server,app.get(Dependencies).db);
   if (runtime.environment==='testing' && runtime.simulation && process.env.F05_SECRET) {

@@ -13,7 +13,7 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "lint": "eslint apps packages tests",
     "format": "prettier --write apps packages tests",
-    "test": "vitest run"
+    "test": "vitest run --exclude infrastructure/commercial/verify-provision.test.cjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",

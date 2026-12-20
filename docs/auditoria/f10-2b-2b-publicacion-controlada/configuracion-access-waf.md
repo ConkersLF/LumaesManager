@@ -1,15 +1,13 @@
 # F10.2B.2B · Configuración de Cloudflare Access, WAF y privacidad en borde
 
-Directrices técnicas exactas para el plan actual del propietario en Cloudflare (sin generar costos adicionales y sin tocar `rem.lumaes.store`), a aplicar por el propietario antes o durante la ventana autorizada de publicación.
+Directrices aplicadas y verificadas en producción controlada (`ML_MODE=PREPARACION`) sobre Cloudflare Zero Trust (`plain-limit-0b20.cloudflareaccess.com`) para `lumaes.store` sin generar costos ni alterar `rem.lumaes.store`.
 
-## 1. Protección de `manager.lumaes.store` con Cloudflare Access + MFA
+## 1. Protección verificada de `manager.lumaes.store` con Cloudflare Access + MFA + App Launcher
 
-1. En **Cloudflare Zero Trust → Access → Applications → Add an application → Self-hosted**:
-   - Subdominio/Host: `manager.lumaes.store` (todas las rutas; las rutas públicas de aplicación siguen acotadas por `proxy` a `/login`, `/logout`, `/integracion/mercadolibre`, `/integracion/mercadolibre/continue`, `/{start,confirm,revoke}`).
-   - Política **Allow**: lista explícita de correos electrónicos autorizados del propietario / administradores.
-   - Requisito adicional obligatorio (**Require / Authentication**): exigir **MFA** verificada en el proveedor de identidad / One-Time PIN + TOTP o WebAuthn, manteniendo sesión de Access acotada.
-   - Además de Cloudflare Access, la aplicación impone login propio `OWNER` (`scrypt`, `__Host-owner` `SameSite=Strict`, `Secure`, `HttpOnly`).
-2. **Cache Rule obligatoria:** **Bypass Cache** en `*manager.lumaes.store/*` (`cache-control: no-store` ya emitido en origen).
+1. **Aplicación Access Self-hosted (`Lumaes Manager Commercial`):** `manager.lumaes.store`, política `Solo Luis` (`Allow` exclusivo al correo autorizado) con Google Auth + **MFA TOTP obligatoria cada `24` horas**.
+2. **App Launcher (`Configuraciones de Access > App Launcher`):** habilitado con política `Solo Luis`, proveedores de identidad disponibles y `Deshabilitar MFA` únicamente para el propio portal de enrolamiento inicial (`/AddMfaDevice`), permitiendo registrar Google/Microsoft Authenticator sin bucles previos.
+3. **Cache Rule activa:** **Bypass Cache** en `manager.lumaes.store` (`cache-control: no-store` desde origen) y rutas `/auth/mercadolibre/*`, `/webhooks/mercadolibre*` de `api.lumaes.store`.
+4. **Rate Limiting Rule activa (Plan Free):** `120` peticiones `POST` en `10 s` por `ip.src` sobre `api.lumaes.store/webhooks/mercadolibre` (`Block` `10 s`). Comprobado en vivo que `POST` con JSON ajeno recibe `HTTP 400` desde `receiver` sin ser interceptado por desafíos HTML ni Access.
 
 ## 2. Exposición controlada de `api.lumaes.store` (sin desafío interactivo en Access)
 

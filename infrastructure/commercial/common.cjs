@@ -87,12 +87,18 @@ function loadSecrets(role, root = '/run/secrets') {
   check(cfg.version === 1 && typeof cfg.id === 'string' && /^[0-9a-f-]{36}$/.test(cfg.id));
   check(typeof cfg.lab === 'boolean' && cfg.app === (cfg.lab ? '7007' : '1932960715884204'));
   check(typeof cfg.seller === 'string' && /^[1-9]\d{0,19}$/.test(cfg.seller));
-  if (['web', 'api', 'receiver', 'proxy'].includes(role)) check(cfg.role === role);
+  if (['web', 'api', 'receiver', 'proxy', 'egress'].includes(role)) check(cfg.role === role);
 
   const separatedDb = optionalFile('db_pass', root);
   const password = separatedDb ?? cfg.password;
-  if (['web', 'api', 'receiver'].includes(role)) {
+  if (['web', 'api', 'receiver', 'egress'].includes(role)) {
     check(typeof password === 'string' && /^[\w-]{43}$/.test(password));
+  }
+
+  if (['receiver', 'proxy', 'egress'].includes(role)) {
+    for (const forbidden of ['client', 'vault_keys', 'pkce', 'owner_salt', 'owner_digest', 'csrf_key', 'pg_pass', 'archive_pass', 'db_roles']) {
+      check(optionalFile(forbidden, root) === null, 'isolated');
+    }
   }
 
   if (role === 'web') {

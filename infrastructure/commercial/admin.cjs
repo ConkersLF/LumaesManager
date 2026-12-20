@@ -6,7 +6,9 @@ const crypto = require('node:crypto');
 const schema = fs.readFileSync(__dirname + '/schema.sql', 'utf8');
 const guard = fs.readFileSync(__dirname + '/guard.sql', 'utf8');
 const guardV2 = fs.readFileSync(__dirname + '/guard_v2.sql', 'utf8');
+const guardV3 = fs.readFileSync(__dirname + '/guard_v3.sql', 'utf8');
 const tables = ['installation', 'flows', 'notices', 'journal', 'permissions', 'panel_sessions', 'api_audit'];
+const v4Tables = [...tables, 'auth_windows'];
 const v2Tables = ['installation', 'flows', 'notices', 'journal', 'permissions', 'panel_sessions'];
 const legacyTables = ['installation', 'flows', 'notices', 'journal', 'permissions'];
 
@@ -14,6 +16,7 @@ const KNOWN_V1_GUARDED = 'zVNG6-ar4DN3cSFy2VL5Dtfl5gmS3Fd7mwWDBYOYd5s';
 const KNOWN_V2_GUARDED = 'bAXilzpNUHRhvVpXP8eZM1VPmLYD53VIkpw47U-IjT0';
 // schema.sql + guard.sql as released in F10.2B.2A.1 (pre per-class quota rework). Same tables, older preserve().
 const KNOWN_V3_GUARDED = 'IxSnG5VQI3ut11YlnMsg_uqPb-zCkTaDXHrzOwZ7Xww';
+const KNOWN_V4_GUARDED = hash(schema + guard + guardV3);
 const CURRENT_CHECKSUM = hash(schema + guard);
 
 function isRecognizedChecksum(cs) {
@@ -22,11 +25,15 @@ function isRecognizedChecksum(cs) {
     cs === KNOWN_V1_GUARDED ||
     cs === KNOWN_V2_GUARDED ||
     cs === KNOWN_V3_GUARDED ||
-    cs === hash(schema + guard + guardV2)
+    cs === KNOWN_V4_GUARDED ||
+    cs === hash(schema + guard + guardV2) ||
+    cs === hash(schema + guard + guardV2 + guardV3)
   );
 }
 
 function getTablesForChecksum(cs, dump = null) {
+  if (dump && Array.isArray(dump.auth_windows)) return v4Tables;
+  if (cs === KNOWN_V4_GUARDED || cs === hash(schema + guard + guardV2 + guardV3)) return v4Tables;
   if (cs === KNOWN_V1_GUARDED) return legacyTables;
   if (cs === KNOWN_V2_GUARDED) return v2Tables;
   if (cs === KNOWN_V3_GUARDED) return tables;
@@ -34,17 +41,23 @@ function getTablesForChecksum(cs, dump = null) {
   return tables;
 }
 
+function readStdinJson() {
+  return JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
+}
+
 async function admin(b, cmd) {
   const backup = cmd === 'backup';
   const verifying = cmd === 'verify';
   const rehydrating = cmd === 'rehydrate';
   const rekeying = cmd === 'rekey';
+  const openingAuth = cmd === 'open-auth';
   let input;
   let restored;
   let database = 'quarantine';
+  let createdTempDb = false;
 
   if (backup || verifying || rehydrating) {
-    input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    input = readStdinJson();
     check(/^[\w-]{43}$/.test(input.key) && Buffer.from(input.key, 'base64url').length === 32);
     if (verifying || rehydrating) {
       restored = open(input.key, 'commercial-backup-v1', input.box);
@@ -53,6 +66,15 @@ async function admin(b, cmd) {
       check(ring && Array.isArray(dump?.installation) && dump.installation.length === 1);
       validateRing(ring, pkce);
       const i = dump.installation[0];
+      if (restored.manifest !== undefined) {
+        check(
+          restored.manifest &&
+            typeof restored.manifest === 'object' &&
+            restored.manifest.format === 2 &&
+            restored.manifest.schema_checksum === i.checksum &&
+            restored.manifest.app === i.app,
+        );
+      }
       const expectedMarker = ringMarker(ring, pkce, i.id);
       const legacyMarker = restored.vault ? hash(restored.vault + pkce + i.id) : null;
       check(
@@ -68,19 +90,24 @@ async function admin(b, cmd) {
         const pg = db('postgres', b.postgres);
         try {
           await pg.query('CREATE DATABASE ' + database + ' TEMPLATE template0');
+          createdTempDb = true;
         } finally {
           await pg.end();
         }
       }
     }
   } else if (rekeying) {
-    input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    input = readStdinJson();
     validateRing(input.ring, b.pkce);
+  } else if (openingAuth) {
+    input = readStdinJson();
   }
 
-  const pool = backup ? db('archive', b.archive) : db('postgres', b.postgres, database);
-  const con = await pool.connect();
   try {
+    const pool = backup ? db('archive', b.archive) : db('postgres', b.postgres, database);
+    let con;
+    try {
+      con = await pool.connect();
     await con.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
     const q = async (sql, args) => (await con.query(sql, args)).rows;
 
@@ -104,6 +131,54 @@ async function admin(b, cmd) {
       check(i.id === b.id && isRecognizedChecksum(i.checksum));
       await q(guardV2);
       await q('UPDATE installation SET checksum=$1', [CURRENT_CHECKSUM]);
+    } else if (cmd === 'upgrade_v3') {
+      const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
+      check(i.id === b.id && isRecognizedChecksum(i.checksum));
+      check(typeof b.egress_mediator === 'string' && /^[\w-]{43}$/.test(b.egress_mediator), 'egress_role_missing');
+      const roleExists = (await q("SELECT 1 FROM pg_roles WHERE rolname='egress_mediator'")).length === 1;
+      if (!roleExists) await q("CREATE ROLE egress_mediator LOGIN PASSWORD '" + b.egress_mediator + "'");
+      else await q("ALTER ROLE egress_mediator WITH LOGIN PASSWORD '" + b.egress_mediator + "'");
+      await q(guardV3);
+      await q('UPDATE installation SET checksum=$1', [KNOWN_V4_GUARDED]);
+      console.log('UPGRADE_V3_OK');
+    } else if (openingAuth) {
+      const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
+      check(i.id === b.id && !i.stopped && i.mode === 'PREPARACION', 'open_auth_blocked');
+      const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
+      check(hasAw === true, 'egress_not_ready');
+      const rawTtl = input && input.ttlSec !== undefined ? Number(input.ttlSec) : 600;
+      check(Number.isInteger(rawTtl) && rawTtl >= 60 && rawTtl <= 900, 'invalid_ttl');
+      await q("UPDATE auth_windows SET status='expired',closed_at=now(),close_reason='ttl_expired' WHERE status='active' AND expires_at<=now()");
+      const active = await q("SELECT window_id FROM auth_windows WHERE status='active'");
+      check(active.length === 0, 'window_already_active');
+      const windowId = crypto.randomUUID();
+      const expiresAt = new Date(Date.now() + rawTtl * 1000);
+      await q(
+        "INSERT INTO auth_windows(window_id,generation,seller,allowed_ops,expires_at,status) VALUES($1,$2,$3,ARRAY['oauth_exchange','users_me'],$4,'active')",
+        [windowId, i.generation, i.seller, expiresAt],
+      );
+      await q("UPDATE installation SET mode='AUTORIZACION_PUNTUAL'");
+      await q("INSERT INTO journal(category,generation,reason) VALUES('auth_opened',$1,$2)", [i.generation, 'window:' + windowId]);
+      console.log(JSON.stringify({ windowId, generation: i.generation, expiresAt: expiresAt.toISOString(), mode: 'AUTORIZACION_PUNTUAL' }));
+    } else if (cmd === 'close-auth') {
+      const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
+      check(i.id === b.id && !i.stopped, 'stop_active');
+      const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
+      if (hasAw) {
+        await q(
+          "UPDATE auth_windows SET status=CASE WHEN token_calls>0 THEN 'consumed' ELSE 'closed' END,closed_at=COALESCE(closed_at,now()),close_reason=COALESCE(close_reason,'owner_normal_close') WHERE status='active'",
+        );
+      }
+      await q(
+        "UPDATE flows SET status='revoked',code=NULL,verifier=NULL,reason='window_closed',updated=now() WHERE status IN ('pending','returned')",
+      );
+      await q(
+        "UPDATE flows SET status='uncertain',code=NULL,verifier=NULL,reason='window_closed',updated=now() WHERE status='exchanging' AND updated < now() - interval '30 seconds'",
+      );
+      await q("UPDATE installation SET mode='PREPARACION'");
+      await q("INSERT INTO journal(category,generation,reason) VALUES('auth_closed',$1,'owner_normal_close')", [i.generation]);
+      const heldCount = Number((await q("SELECT count(*) AS c FROM flows WHERE status='held'"))[0]?.c || 0);
+      console.log(JSON.stringify({ mode: 'PREPARACION', generation: i.generation, stopped: false, heldFlows: heldCount }));
     } else if (cmd === 'rekey') {
       const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
       check(i.id === b.id && isRecognizedChecksum(i.checksum));
@@ -121,6 +196,10 @@ async function admin(b, cmd) {
       await q("INSERT INTO journal(category,generation,reason) VALUES('rekey',$1,$2)", [i.generation, 'kid:' + newRing.active]);
     } else if (cmd === 'stop') {
       const res = await q("UPDATE installation SET stopped=true,generation=generation+1,mode='DESHABILITADO' RETURNING generation");
+      const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
+      if (hasAw) {
+        await q("UPDATE auth_windows SET status='revoked',closed_at=now(),close_reason='emergency_stop' WHERE status='active'");
+      }
       await q("UPDATE flows SET status='revoked',tokens=NULL,kid=NULL,code=NULL,verifier=NULL,reason='stop',updated=now() WHERE status<>'revoked'");
       await q('UPDATE panel_sessions SET revoked=true WHERE NOT revoked');
       await q("INSERT INTO journal(category,generation,reason) VALUES('stop',$1,'owner_stop')", [res[0]?.generation ?? 1]);
@@ -129,12 +208,25 @@ async function admin(b, cmd) {
       check(instRows.length === 1 && isRecognizedChecksum(instRows[0].checksum));
       const i = instRows[0];
       check(i.marker === b.marker || i.marker === ringMarker(b.ring, b.pkce, b.id));
-      const dumpTables = getTablesForChecksum(i.checksum);
+      const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
+      const dumpTables = hasAw ? v4Tables : getTablesForChecksum(i.checksum);
       const dump = {};
       for (const table of dumpTables) dump[table] = await q('SELECT * FROM ' + table);
       process.stdout.write(
         seal(input.key, 'commercial-backup-v1', {
           format: 2,
+          manifest: {
+            format: 2,
+            backup_version: 2,
+            schema_checksum: i.checksum,
+            client_deferred: Boolean(b.client_deferred),
+            mode: i.mode,
+            generation: i.generation,
+            stopped: Boolean(i.stopped),
+            app: i.app,
+            lab: Boolean(i.lab),
+            tables: dumpTables,
+          },
           config: {
             version: i.version,
             id: i.id,
@@ -156,6 +248,7 @@ async function admin(b, cmd) {
       const ring = restored.vault_keys || { active: 'k1', keys: { k1: restored.vault } };
       const i = dump.installation[0];
       const recovery = 'public';
+      const dumpTables = getTablesForChecksum(i.checksum, dump);
 
       if (verifying) {
         await q('REVOKE ALL ON DATABASE ' + database + ' FROM PUBLIC');
@@ -165,12 +258,31 @@ async function admin(b, cmd) {
         const ddl = schema.slice(schema.indexOf('CREATE TABLE installation'), schema.indexOf('CREATE FUNCTION record_change'));
         await q(ddl);
         await q(guard.slice(guard.indexOf('CREATE TABLE permissions'), guard.indexOf('GRANT INSERT')));
+        if (dumpTables.includes('auth_windows')) {
+          await q(guardV3.slice(guardV3.indexOf('CREATE TABLE IF NOT EXISTS auth_windows'), guardV3.indexOf('ALTER TABLE auth_windows')));
+          await q('ALTER TABLE journal DROP CONSTRAINT IF EXISTS journal_category_check');
+          await q("ALTER TABLE journal ADD CONSTRAINT journal_category_check CHECK(category IN ('pending','returned','exchanging','held','rejected','uncertain','revoked','stop','rekey','mode_blocked','auth_opened','auth_closed','grant_revoked'))");
+        }
       } else {
         // Rehydrate onto a fresh database instance that already created roles via migrate.
-        await q('TRUNCATE TABLE api_audit, panel_sessions, journal, notices, permissions, flows, installation CASCADE');
+        const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
+        if (hasAw) {
+          await q('TRUNCATE TABLE auth_windows, api_audit, panel_sessions, journal, notices, permissions, flows, installation CASCADE');
+        } else {
+          await q('TRUNCATE TABLE api_audit, panel_sessions, journal, notices, permissions, flows, installation CASCADE');
+        }
+        await q(guardV2);
+        if (dumpTables.includes('auth_windows')) {
+          if (typeof b.egress_mediator === 'string' && /^[\w-]{43}$/.test(b.egress_mediator)) {
+            const roleExists = (await q("SELECT 1 FROM pg_roles WHERE rolname='egress_mediator'")).length === 1;
+            if (!roleExists) await q("CREATE ROLE egress_mediator LOGIN PASSWORD '" + b.egress_mediator + "'");
+            else await q("ALTER ROLE egress_mediator WITH LOGIN PASSWORD '" + b.egress_mediator + "'");
+          }
+          await q(guardV3.slice(guardV3.indexOf('ALTER TABLE journal'), guardV3.indexOf('ALTER TABLE auth_windows')));
+        }
       }
 
-      const dumpTables = getTablesForChecksum(i.checksum, dump);
+      if (rehydrating) await q('ALTER TABLE public.flows DISABLE TRIGGER changes');
       for (const table of dumpTables) {
         check(Array.isArray(dump[table]));
         await q(
@@ -178,33 +290,74 @@ async function admin(b, cmd) {
           [JSON.stringify(dump[table])],
         );
       }
+      if (rehydrating) await q('ALTER TABLE public.flows ENABLE TRIGGER changes');
+      if (dumpTables.includes('api_audit')) {
+        await q("SELECT setval(pg_get_serial_sequence('public.api_audit','id'), GREATEST(COALESCE((SELECT MAX(id) FROM public.api_audit), 1), 1))");
+      }
 
       if (verifying) {
         const fnStart = schema.indexOf('CREATE FUNCTION record_change');
         const fnEnd = schema.indexOf('REVOKE EXECUTE');
         await q(schema.slice(fnStart, fnEnd));
-        if (dumpTables !== tables) await q(guardV2);
+        if (!dumpTables.includes('auth_windows') && dumpTables !== tables) await q(guardV2);
         else {
           await q(guard.slice(guard.indexOf('GRANT INSERT')));
         }
+        if (dumpTables.includes('auth_windows')) {
+          const hasEgressRole = (await q("SELECT 1 FROM pg_roles WHERE rolname='egress_mediator'")).length === 1;
+          if (hasEgressRole) await q(guardV3);
+        }
       } else {
-        await q(guardV2);
+        if (dumpTables.includes('auth_windows')) {
+          const hasEgressRole = (await q("SELECT 1 FROM pg_roles WHERE rolname='egress_mediator'")).length === 1;
+          if (hasEgressRole) await q(guardV3);
+        }
       }
 
       const rows = await q('SELECT * FROM ' + recovery + ".flows WHERE status='held'");
       for (const row of rows) {
         const aad = [i.id, i.seller, i.app, i.lab, 'https://api.lumaes.store/auth/mercadolibre/callback', row.generation].join('|');
         const unlocked = openKey(ring, aad + row.state, row.tokens, row.kid);
-        check(unlocked && unlocked.refresh && row.identity_id === i.seller);
+        check(
+          unlocked &&
+            typeof unlocked.access === 'string' &&
+            unlocked.access.length > 0 &&
+            typeof unlocked.refresh === 'string' &&
+            unlocked.refresh.length > 0 &&
+            Number.isFinite(unlocked.expires) &&
+            row.identity_id === i.seller,
+        );
       }
-      await q("UPDATE installation SET stopped=true, mode='DESHABILITADO', checksum=$1", [CURRENT_CHECKSUM]);
+      const nextChecksum = dumpTables.includes('auth_windows') ? KNOWN_V4_GUARDED : CURRENT_CHECKSUM;
+      await q("UPDATE installation SET stopped=true, mode='DESHABILITADO', checksum=$1", [nextChecksum]);
       await q('UPDATE panel_sessions SET revoked=true');
-      console.log(verifying ? 'restored' : 'rehydrated', database, rows.length, dump.notices.length);
+      const deferredFlag = restored.manifest ? Boolean(restored.manifest.client_deferred) : Boolean(b.client_deferred);
+      console.log(
+        verifying ? 'restored' : 'rehydrated',
+        database,
+        rows.length,
+        dump.notices.length,
+        'format=' + (restored.format || 2),
+        'schema=' + String(i.checksum).slice(0, 12),
+        'mode=' + i.mode,
+        'gen=' + i.generation,
+        'deferred=' + deferredFlag,
+      );
     }
     await q('COMMIT');
+    } finally {
+      if (con) con.release();
+      await pool.end();
+    }
   } finally {
-    con.release();
-    await pool.end();
+    if (verifying && createdTempDb) {
+      const pgDrop = db('postgres', b.postgres);
+      try {
+        await pgDrop.query('DROP DATABASE IF EXISTS ' + database);
+      } finally {
+        await pgDrop.end();
+      }
+    }
   }
 }
 

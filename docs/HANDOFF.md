@@ -1,5 +1,61 @@
 # Transferencia al siguiente agente
 
+## 2026-12-18 · [F13.7.1A](auditoria/f13-7-1a-monitor-consumo-api/resumen.md)
+
+## 2026-12-20 · Recuperación después del formateo
+
+Se reconstruyó el laboratorio con datos sintéticos. En lumaaudit155 pasaron TypeScript, ESLint y 44 archivos Vitest. F03 pasó 79 escenarios de WireMock. La prueba de concurrencia registró 60 efectos y cero errores. En lumaui102 se verificaron la cuenta de prueba, 54 pedidos sintéticos y Consumo API con HTTP 200. Desbloquear D antes de iniciar Docker Desktop.
+
+El propietario confirmó la revocación del acceso anterior. Falta la respuesta oficial sobre permisos granulares. Mantener F13.3 pausada y el rechazo seguro, sin nuevo consentimiento ni despliegue. La copia comercial del 17 de diciembre pasó la verificación en PostgreSQL temporal (formato 2, PREPARACION, generación 1, secreto de cliente diferido). Contiene cero flujos y cero entradas de auditoría, frente a dos flujos y cuatro entradas en el último informe. No se restauró producción.
+
+- Se concluyó **F13.7.1A (Monitor de consumo API en modo informativo)** en entorno privado sintético (`lumaes_test`), verificando conciliación `12` externas confirmadas (`7` `200` incluyendo `2` rechazos locales + `5` errores HTTP) sin doble contabilización, rol SQL `lumaes_audit_ro`, `Límite del proveedor: no acreditado` y cero acciones comerciales.
+- `lumaescommercial` permanece intacto en `PREPARACION`, generación `1`, `2` `rejected`, `0` `held`, `4` filas en `public.api_audit`, imagen `lumaescommercial:f10-2b-3b-2a` activa y `lumaescommercial:f10-2b-3b-3a` sin desplegar a la espera de aclaración del soporte oficial de Mercado Libre (`F10.2B.3B.3B`). `F13.3` continúa pausada.
+- Para revisar el monitor localmente en `lumaui102`, seguir [instrucciones-visualizacion.md](auditoria/f13-7-1a-monitor-consumo-api/instrucciones-visualizacion.md). Expediente y capturas en [docs/auditoria/f13-7-1a-monitor-consumo-api/](auditoria/f13-7-1a-monitor-consumo-api/resumen.md) y ZIP `docs/auditoria/intercambio/f13-7-1a-monitor-consumo-api.zip`.
+
+## 2026-12-17 · [F10.2B.3B.3B](auditoria/f10-2b-3b-3b-contrato-oauth-granular/resumen.md)
+
+**NO-GO hasta confirmación oficial de Soporte de Mercado Libre Developers y revocación del segundo grant:** Ni documentación oficial (MX/AR/BR) ni evidencia histórica local acreditan los tokens exactos emitidos por `/oauth/token` para `1932960715884204`. Mantener Estrategia C (rechazo seguro en `validateOAuthScopes`) y no modificar código ni desplegar `lumaescommercial:f10-2b-3b-3a` (`sha256:c02c93f4...`). Siguiente acción exclusiva del propietario: confirmar revocación externa en Mercado Libre y enviar [consulta-soporte-mercadolibre.md](auditoria/f10-2b-3b-3b-contrato-oauth-granular/consulta-soporte-mercadolibre.md); con la respuesta oficial, diseñar Estrategia A exacta asegurando simetría en `oauth.cjs` y `egress.cjs`.
+
+## 2026-12-17 · [F10.2B.3B.3A](auditoria/f10-2b-3b-3a-remediacion-scopes-granulares/resumen.md)
+
+NO-GO para tercer consentimiento hasta acreditar permisos exactos y revocación del segundo grant. Inventario de diagnóstico cifrado sin tokens ni reanudación. Imagen 3B.3A sin desplegar. Vitest 800, históricos 79, Chromium 14 y POSIX 13 aprobados. Producción en PREPARACION, sin nueva llamada. F13.3 pausada.
+
+## 2026-12-17 · [F10.2B.3B.3](auditoria/f10-2b-3b-3-segundo-intento-oauth-real/resumen.md)
+
+**BLOQUEADO / NO-GO hasta nueva revocación externa y remediación de Codex:** Segundo intento controlado ejecutado con `lumaescommercial:f10-2b-3b-2a` (`sha256:a965c242...`) y superposición `%LOCALAPPDATA%\Lumaes-3B2A-override.yaml`. Canje `POST /oauth/token` HTTP `200` (`387 ms`), rechazado localmente como `scope_unexpected` (`length: 375` en `api`), `me_calls = 0`, `heldFlows = 0`, cierre normal (`CloseAuthWindow`) y `EgressDown` completados (`PREPARACION`, `generation = 1`, `stopped = false`). Causa raíz para Codex: `validateOAuthScopes` solo acepta `'read'`, `'write'` y `'offline_access'`, pero la respuesta real de Mercado Libre devuelve `375` caracteres compatibles con scopes granulares URN (`permisos-funcionales.md`). Ver [validacion-scopes.md](auditoria/f10-2b-3b-3-segundo-intento-oauth-real/validacion-scopes.md), [incidencias.md](auditoria/f10-2b-3b-3-segundo-intento-oauth-real/incidencias.md) y [handoff-renovacion-controlada.md](auditoria/f10-2b-3b-3-segundo-intento-oauth-real/handoff-renovacion-controlada.md). Precondiciones obligatorias antes de un eventual tercer intento: (1) propietario revoca `Lumaes Manager` en Aplicaciones conectadas de Mercado Libre; (2) Codex remedia `oauth.cjs`, valida y publica nueva imagen; (3) mantener o actualizar superposición Compose; (4) no iniciar `F10.2B.4`, `refresh_token`, consultas ni `F13.3`.
+
+## 2026-12-17 · [F10.2B.3B.2A](auditoria/f10-2b-3b-2a-remediacion-oauth-real/resumen.md)
+
+GO técnico aislado. NO-GO comercial hasta confirmar revocación y nueva autorización. Validador acotado y auditoría separada. Vitest 792, históricos 79, Chromium 14, POSIX 13. Imagen corregida sin desplegar. PREPARACION, sin custodia comercial. F13.3 pausada.
+
+## 2026-12-17 · [F10.2B.3B.2](auditoria/f10-2b-3b-2-primera-autorizacion-real/resumen.md) · Detenida en `PREPARACION` por rechazo `scope_invalid` tras `POST /oauth/token` HTTP 200
+
+**NO CONCLUIDA (bloqueada hasta remediación y nueva autorización):** Ya quedaron instalados e intactos `Client Secret` (`CLIENT_SECRET_OK`), `AddEgress` + `guard_v3` (`EGRESS_FILES_OK`), `api`/`web` actualizados en `sha256:e703a7966c10d1726bb23140c13e1f7e1fb391ae58b853e381d67ca6f3181871`, y los 5 servicios base (`postgres`, `redis`, `receiver`, `proxy`, `connector`) sin reinicio. Durante la autorización real (`windowId=f7b6179f-f5bb-410d-ba22-26f40aa4658d`), Mercado Libre devolvió `HTTP 200` en `/oauth/token`, pero `validateOAuthScopes` (`oauth.cjs`) lo rechazó como `scope_invalid` antes de `/users/me` (`held=0`); además `api_audit` registró doble fila (`egress_mediator` + `oauth`). `CloseAuthWindow` y `EgressDown` dejaron `lumaescommercial` en `PREPARACION`. **NO repetir `Provision` ni regenerar claves; NO reintentar OAuth antes de que: (1) el propietario revoque `Lumaes Manager` en su cuenta Mercado Libre, (2) Codex revise/corrija `oauth.cjs` (`validateOAuthScopes` + doble auditoría), y (3) se apruebe el nuevo despliegue/reintento.** Ver [incidencias.md](auditoria/f10-2b-3b-2-primera-autorizacion-real/incidencias.md), [handoff-renovacion-controlada.md](auditoria/f10-2b-3b-2-primera-autorizacion-real/handoff-renovacion-controlada.md) y `docs/auditoria/intercambio/f10-2b-3b-2-primera-autorizacion-real.zip`.
+
+## 2026-12-17 · [F10.2B.3B.1](auditoria/f10-2b-3b-1-verificacion-operativa/resumen.md)
+
+LISTO PARA AUTORIZACIÓN posterior del propietario. PREPARACION, generación 1, cero flujos y sin egreso. Imagen auditada disponible, sin desplegar. Pendiente confirmar personalmente el vendedor antes de 3B.2. Sin OAuth ni repetición de pruebas históricas. Usar la consulta corregida con api_audit.at.
+
+## 2026-12-18 · F10.2B.3A.1 · Auditoría focalizada concluida (`GO` condicionado para `F10.2B.3B`)
+
+Segunda revisión técnica ejecutada por Antigravity ante indisponibilidad temporal de cuota en Codex (**no constituye auditoría independiente por Codex**), conservando `checkpoint-f10-2b-prepublicacion-comercial` (`d663dafeca42dd5b4b6214a7779bf5c6a30de5d3`) y todos los avances posteriores. Correcciones aplicadas y verificadas después de la última edición en `oauth.cjs`, `egress.cjs`, `server.cjs`, `admin.cjs`, `commercial-backup-wizard.ps1` y `commercial-environment.test.ts` sobre `lumaescommercial:2a` (`sha256:e703a7966c10d1726bb23140c13e1f7e1fb391ae58b853e381d67ca6f3181871`, con `777/777` Vitest en `42` archivos, `79/79` lab, `14/14` Chromium, `13/13` POSIX, `10/10` Docker `b3a1synth`/`b3a1rec`, `build`, `typecheck` y `lint`). La instalación comercial viva `lumaescommercial` permanece intocada en **`ML_MODE=PREPARACION`** (`0` puertos, contenedores `api`/`web`/`receiver`/`proxy` todavía en `dce3dbb91591`, volumen `lumaescommercial_egresskey` vacío con `Labels: null`). **NO introducir `Client Secret` real, iniciar OAuth real, ejecutar `AddEgress` en producción, eliminar volúmenes ni comenzar `F10.2B.3B` o `F13.3` sin autorización expresa del propietario.** Seguir orden exacto en `docs/auditoria/f10-2b-3a-1-auditoria-oauth-real/guia-propietario-definitiva.md`, decisión en `decision-go-no-go.md` y entregable empaquetado en `docs/auditoria/intercambio/f10-2b-3a-1-auditoria-oauth-real.zip`.
+
+## 2026-12-17 · F10.2B.3A · Preparación final de primera autorización OAuth real concluida (esperando autorización para `F10.2B.3B`)
+
+**F10.2B.3A** quedó implementada y validada íntegramente en ambiente sintético aislado, conservando la instalación comercial viva `lumaescommercial` intacta en **`ML_MODE=PREPARACION`** (`CLIENT_DEFERRED`, `stopped=false`, `generation=1`, cero operaciones comerciales, `VerifyClosed` en verde, `27` servicios del propietario y `rem.lumaes.store` intocados). **NO ejecutar `AddEgress` sobre `lumaescommercial`, `InstallClientSecret`, `OpenAuthWindow`, OAuth real hacia Mercado Libre ni `F13.3` hasta contar con autorización expresa e intervención presencial del propietario en `F10.2B.3B`.** Conservar `market_disabled` y el checkpoint `checkpoint-f10-2b-prepublicacion-comercial` (`d663daf`). Ver `docs/auditoria/f10-2b-3a-preparacion-autorizacion-real/handoff-f10-2b-3b.md`, `guia-propietario.md` y `auditoria-dirigida-codex.md`.
+
+## 2026-12-17 · F10.2B.2B · Instalación Windows y publicación controlada concluidas (esperando autorización `F10.2B.3`)
+
+**F10.2B.2B** cerrada y verificada end-to-end en PC y móvil dentro de **`ML_MODE=PREPARACION`** (`7/7` contenedores `lumaescommercial` sanos, túnel `lumaes-commercial` conectado vía QUIC, Access + MFA + login `OWNER` verificado, respaldo externo en `G:\Mi unidad\RespaldosLumaes\` y `0` operaciones ML). **NO iniciar `F10.2B.3` (entrada de `Client Secret` real, topología `egress` `POST /oauth/token` + `GET /users/me`, ni autorización OAuth puntual) ni `F13.3` sin autorización expresa independiente del propietario.** Conservar intactos `rem.lumaes.store`, `Guacamole`, `lumaf12local` y `market_disabled`. Ver `docs/auditoria/f10-2b-2b-publicacion-controlada/handoff-f10-2b-3.md`.
+
+## 2026-12-17 · F10.2B.2B.2 · Primer respaldo comercial cifrado (concluida)
+
+F10.2B.2B.2 concluida con respaldo externo en `G:\Mi unidad\RespaldosLumaes\` y clave separada. `lumaescommercial` sigue cerrada en `PREPARACION` (`6/6` servicios `healthy`, `0` puertos publicados, `CLIENT_DEFERRED`, `ZERO_ACTIVITY`) con `tunnel.json` importado en `lumaescommercial_tunnelkey` (`ingress validate OK`) y DNS `manager`/`api` resueltos hacia Cloudflare; `connector` permanece detenido hasta confirmar Cloudflare Zero Trust Access + MFA en `manager.lumaes.store` (donde actualmente responde `HTTP 530` sin redirección Access), Cache Bypass y WAF Rate Limit, momento en el cual se autorizará `TunnelUp` y la validación externa pública/móvil de `F10.2B.2B`. Conservar intactos `rem.lumaes.store`, `Guacamole`, `lumaf12local`, `market_disabled`, y mantener pausadas `F10.2B.3` y `F13.3`. Ver `docs/auditoria/f10-2b-2b-publicacion-controlada/configuracion-access-waf.md`.
+
+## 2026-12-17 · F10.2B.2B.1 · Recuperación del aprovisionamiento Windows
+
+No repetir Provision. Verificación pendiente completada. El primer respaldo cifrado queda pendiente de autorización. No activar túnel, OAuth real ni F13.3. Ver docs/auditoria/f10-2b-2b-1-correccion-aprovisionamiento-windows/resumen.md.
+
 ## 2026-12-17 · Checkpoint F10.2B prepublicación comercial
 
 Checkpoint `checkpoint-f10-2b-prepublicacion-comercial` consolidado localmente sin `git push` ni inicio de publicación Cloudflare ni `F10.2B.3`. Quedan pendientes exclusivamente las acciones presenciales del propietario definidas en `docs/auditoria/f10-2b-2b-publicacion-controlada/guia-propietario.md` (`powercfg`, aprovisionamiento `lumaescommercial`, respaldo externo, creación del túnel `lumaes-commercial` y validación externa autorizada). Conservar `rem.lumaes.store`, `Guacamole`, `lumaf12local` y `market_disabled` intactos. Ver `docs/auditoria/checkpoint-f10-2b-prepublicacion-controlada/pendientes.md`.

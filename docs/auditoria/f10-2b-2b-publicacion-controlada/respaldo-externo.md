@@ -20,12 +20,9 @@ Procedimiento de respaldo y verificación implementado en [commercial-backup.ps1
   - Pruebas negativas rechazadas (`exit != 0`): clave incorrecta (`wrong_key`), clave vacía (`empty_key`), ciphertext truncado (`tampered_box`).
 - **Recuperación integral desde volúmenes vacíos (`run_browser_audit.ps1`):** `provision.cjs restore` + `migrate` + `guard` + `rehydrate` sobre `8` volúmenes nuevos vacíos restaurando `61` avisos, `10` auditorías `api_audit` y `8` flujos en estado seguro `STOP` (`stopped=t, mode='DESHABILITADO'`), con todos los healthchecks mTLS en pie (`FULL_REHYDRATE_RECOVERY_AND_HEALTH_OK`).
 
-## 3. Opciones de almacenamiento fuera del equipo (decisión del propietario)
+## 3. Respaldo real ejecutado y verificado por el propietario (`F10.2B.2B.2`)
 
-No se envió ninguna copia a servicios externos sin autorización. Antes de abrir la ventana pública o autorizar tokens reales (`F10.2B.3`), el propietario deberá elegir destino externo para las copias generadas por `.\scripts\commercial-backup.ps1 -Action Backup -DestinationPath <ruta>`:
+- **Archivo generado mediante `scripts/respaldar-lumaes-comercial.bat` (`commercial-backup-wizard.ps1`):** `D:\RespaldosLumaes\lumaescommercial-prep-20261217-155000.box` (`1595` bytes).
+- **Destino externo verificado:** replicado en `G:\Mi unidad\RespaldosLumaes\lumaescommercial-prep-20261217-155000.box` (`1595` bytes); se verificó la eliminación definitiva del archivo de clave fuera de la carpeta de Drive, de la Papelera de Windows y de la Papelera de Google Drive, manteniendo custodia separada en poder del propietario.
 
-1. **Unidad externa cifrada (USB / SSD externo BitLocker):** copia local inmediata desconectada físicamente tras verificar hash SHA-256.
-2. **Almacenamiento remoto en nube cifrada del propietario (p. ej. S3/Backblaze B2 o nube privada con cifrado del cliente):** conservar el `.box` cifrado sin subir jamás la clave de 43 caracteres al mismo proveedor.
-3. **Segundo equipo o repositorio privado cifrado independiente:** destinado únicamente a copias binarias cifradas (nunca dentro del repositorio Git del código fuente).
-
-> **Alcance honesto:** las pruebas ejecutadas acreditan cifrado, detección de corrupción/clave errónea y reconstrucción entre volúmenes Docker independientes en el host Windows. **No acreditan** todavía recuperación ante siniestro físico del host hasta que el propietario realice una copia en el medio externo seleccionado.
+> **Alcance honesto:** el respaldo inicial cifrado de `lumaescommercial` ya existe en almacenamiento remoto externo al host; deberá generarse un nuevo `.box` externo cuando se añada `Client Secret` / tokens en `F10.2B.3` o antes de migrar al futuro VPS.

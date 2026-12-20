@@ -1,0 +1,5 @@
+# F10.2B.3B.3A · Respaldo y recuperación
+
+Sin cambio de esquema, versión del formato 2 ni nuevo almacén de credenciales. Los documentos previos y flujos rechazados con scope nulo se conservan. El texto de scope es canónico en held y puede ser un sobre diagnóstico separado en rejected. Backup copia filas completas dentro del respaldo cifrado. Verify y Rehydrate revisan tokens únicamente de held. El proceso de rotación de tokens trabaja con tokens no nulos. Conservar llaveros y respaldos conforme a su política. La evidencia expira para el lector incluso si sobrevive en copias.
+
+Ensayo sobre lm3aaudit con un held y un rechazo granular. Backup y Verify con material exclusivamente sintético en memoria confirmaron restauración temporal, formato 2, PREPARACION, generación 1 y exactamente un held descifrable. Tras reinicio de la base sintética, el rechazo seguía sin tokens ni identidad y el lector pudo revisar su inventario. No se ejecutó Rehydrate sobre otra instalación ni se abrieron respaldos del propietario. No se infiere borrado del sobre por STOP o revocación. El lector verifica estado, generación y antigüedad.

@@ -4,6 +4,10 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
+function readStdinJson() {
+  return JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
+}
+
 function readOwnedFile(p, expectedUid) {
   const st = fs.lstatSync(p);
   check(st.isFile() && st.uid === expectedUid && st.nlink === 1 && !(st.mode & 0o077) && st.size > 0 && st.size <= 65536);
@@ -14,7 +18,7 @@ function runSetClient() {
   const cfg = JSON.parse(readOwnedFile('/keys/api/config', 1000));
   check(cfg && cfg.version === 1 && cfg.lab === false && cfg.client_deferred === true);
   check(!fs.existsSync('/keys/api/client'));
-  const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const input = readStdinJson();
   check(typeof input.client === 'string' && /^[!-~]+$/.test(input.client));
   const pkce = readOwnedFile('/keys/api/pkce', 1000);
   const ring = JSON.parse(readOwnedFile('/keys/api/vault_keys', 1000));
@@ -25,7 +29,7 @@ function runSetClient() {
 
 function runSetTunnel() {
   check(fs.existsSync('/keys/tunnel'));
-  const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const input = readStdinJson();
   const raw = typeof input.tunnelJson === 'string' ? JSON.parse(input.tunnelJson) : input.tunnelJson;
   check(
     raw &&
@@ -48,10 +52,127 @@ function runSetTunnel() {
   fs.chownSync(dest, 65532, 65532);
 }
 
+function runCheckTunnel() {
+  const crt = fs.lstatSync('/keys/tunnel/proxy.crt');
+  check(crt.isFile() && crt.uid === 65532 && crt.gid === 65532 && (crt.mode & 0o7777) === 0o400 && crt.size > 0);
+  const tun = fs.lstatSync('/keys/tunnel/tunnel.json');
+  check(tun.isFile() && tun.uid === 65532 && tun.gid === 65532 && (tun.mode & 0o7777) === 0o400 && tun.size > 0);
+  console.log('TUNNEL_FILES_OK');
+}
+
+function runTunnelId() {
+  const crt = fs.lstatSync('/keys/tunnel/proxy.crt');
+  check(crt.isFile() && crt.uid === 65532 && crt.gid === 65532 && (crt.mode & 0o7777) === 0o400 && crt.size > 0);
+  const raw = JSON.parse(readOwnedFile('/keys/tunnel/tunnel.json', 65532));
+  check(raw && typeof raw.TunnelID === 'string' && /^[0-9a-f-]{36}$/i.test(raw.TunnelID));
+  console.log(raw.TunnelID);
+}
+
+function runCheckClient() {
+  const cfg = JSON.parse(readOwnedFile('/keys/api/config', 1000));
+  check(cfg && cfg.version === 1 && cfg.lab === false);
+  const client = readOwnedFile('/keys/api/client', 1000);
+  check(/^[!-~]+$/.test(client));
+  console.log('CLIENT_SECRET_OK');
+}
+
+function runCheckEgress() {
+  const cfg = JSON.parse(readOwnedFile('/keys/egress/config', 1000));
+  check(cfg && cfg.version === 1 && cfg.role === 'egress');
+  const certPem = readOwnedFile('/keys/egress/cert', 1000);
+  const keyPem = readOwnedFile('/keys/egress/key', 1000);
+  const apiPeer = readOwnedFile('/keys/egress/api', 1000);
+  const egressAtApi = readOwnedFile('/keys/api/egress', 1000);
+  const apiCert = readOwnedFile('/keys/api/cert', 1000);
+  const dbPass = readOwnedFile('/keys/egress/db_pass', 1000);
+  check(validKey32(dbPass));
+  const cert = new crypto.X509Certificate(certPem);
+  check(cert.checkHost('egress') === 'egress' && cert.verify(cert.publicKey));
+  check(cert.checkPrivateKey(crypto.createPrivateKey(keyPem)));
+  check(apiPeer === apiCert && egressAtApi === certPem);
+  for (const forbidden of ['client', 'vault_keys', 'pkce', 'owner_salt', 'owner_digest', 'csrf_key', 'pg_pass', 'archive_pass', 'db_roles']) {
+    check(!fs.existsSync('/keys/egress/' + forbidden));
+  }
+  console.log('EGRESS_FILES_OK');
+}
+
+function runAddEgress() {
+  const cfg = JSON.parse(readOwnedFile('/keys/admin/config', 1000));
+  const apiCfg = JSON.parse(readOwnedFile('/keys/api/config', 1000));
+  check(cfg && cfg.version === 1 && apiCfg && apiCfg.id === cfg.id && apiCfg.role === 'api');
+  check(fs.existsSync('/keys/egress') && !fs.readdirSync('/keys/egress').length);
+  check(!fs.existsSync('/keys/api/egress'));
+
+  const dbRoles = JSON.parse(readOwnedFile('/keys/admin/db_roles', 1000));
+  const pkce = readOwnedFile('/keys/admin/pkce', 1000);
+  const ring = JSON.parse(readOwnedFile('/keys/admin/vault_keys', 1000));
+  const apiCert = readOwnedFile('/keys/api/cert', 1000);
+  const egressPass = dbRoles.egress_mediator || random();
+  check(validKey32(egressPass));
+  validateRing(ring, pkce, [...Object.values(dbRoles), egressPass]);
+
+  if (!dbRoles.egress_mediator) {
+    const nextRoles = JSON.stringify({ ...dbRoles, egress_mediator: egressPass });
+    fs.unlinkSync('/keys/admin/db_roles');
+    fs.writeFileSync('/keys/admin/db_roles', nextRoles, { flag: 'wx', mode: 0o400 });
+    fs.chownSync('/keys/admin/db_roles', 1000, 1000);
+  }
+
+  const keyPath = '/tmp/egress';
+  const certPem = execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '90',
+      '-keyout',
+      keyPath,
+      '-subj',
+      '/CN=egress',
+      '-addext',
+      'subjectAltName=DNS:egress',
+    ],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  const keyPem = fs.readFileSync(keyPath, 'utf8');
+  fs.rmSync(keyPath, { force: true });
+
+  const writeOwner = (p, v) => {
+    fs.writeFileSync(p, v, { flag: 'wx', mode: 0o400 });
+    fs.chownSync(p, 1000, 1000);
+  };
+  writeOwner('/keys/egress/key', keyPem);
+  writeOwner('/keys/egress/cert', certPem);
+  writeOwner('/keys/egress/api', apiCert);
+  writeOwner('/keys/api/egress', certPem);
+  writeOwner('/keys/egress/db_pass', egressPass);
+  writeOwner(
+    '/keys/egress/config',
+    JSON.stringify({
+      version: 1,
+      id: cfg.id,
+      lab: Boolean(cfg.lab),
+      app: cfg.app,
+      seller: cfg.seller,
+      role: 'egress',
+    }),
+  );
+  console.log('EGRESS_PROVISIONED_OK');
+}
+
 function run() {
   const modeArg = process.argv[2];
   if (modeArg === 'set-client') return runSetClient();
+  if (modeArg === 'check-client') return runCheckClient();
+  if (modeArg === 'check-egress') return runCheckEgress();
+  if (modeArg === 'add-egress') return runAddEgress();
   if (modeArg === 'set-tunnel') return runSetTunnel();
+  if (modeArg === 'check-tunnel') return runCheckTunnel();
+  if (modeArg === 'tunnel-id') return runTunnelId();
 
   check(!fs.readdirSync('/prior').length);
   const lab = modeArg === 'synthetic';
@@ -64,7 +185,7 @@ function run() {
   let deferClient = false;
 
   if (restoring) {
-    input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    input = readStdinJson();
     check(validKey32(input.key) && typeof input.box === 'string');
     const bundle = open(input.key, 'commercial-backup-v1', input.box);
     const i = bundle?.dump?.installation?.[0];
@@ -90,7 +211,7 @@ function run() {
   } else {
     input = lab
       ? { owner: random(), client: random(), seller: '9007199254740993123' }
-      : JSON.parse(fs.readFileSync(0, 'utf8'));
+      : readStdinJson();
     deferClient = input.deferClient === true && !lab;
     if (deferClient) {
       check(input.client === undefined || input.client === null);

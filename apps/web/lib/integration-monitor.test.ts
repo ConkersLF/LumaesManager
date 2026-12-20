@@ -290,6 +290,12 @@ describe('v09: agregación de obligaciones, estados, presentadores y errores HTT
       }),
     ).toBe('automations');
     expect(
+      parseSafeIntegrationTab('consumo', {
+        labConnectionEnabled: true,
+        contractMonitorEnabled: true,
+      }),
+    ).toBe('apiUsage');
+    expect(
       parseSafeIntegrationTab('valor-arbitrario', {
         labConnectionEnabled: true,
         contractMonitorEnabled: true,

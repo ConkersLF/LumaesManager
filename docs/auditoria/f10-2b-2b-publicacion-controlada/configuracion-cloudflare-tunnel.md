@@ -1,6 +1,6 @@
 # F10.2B.2B · Configuración de Cloudflare Tunnel independiente (`lumaes-commercial`)
 
-**No iniciado ni conectado todavía.** La configuración queda lista y validada sintácticamente para activarse únicamente cuando el propietario cree el túnel en Cloudflare Zero Trust e instale sus credenciales privadas. `cloudflared` existente de `rem.lumaes.store` (`guacamole_default`) permanece intacto.
+**Conectado y validado en `ML_MODE=PREPARACION`.** El túnel independiente `lumaes-commercial` quedó aprovisionado en `lumaescommercial_tunnelkey` (`65532:65532`, `0400`) y conectado vía `lumaescommercial-connector-1` con `4` enlaces QUIC activos (`dfw08`, `dfw06` y `qro02`). `cloudflared` existente de `rem.lumaes.store` (`guacamole_default`) permanece intacto.
 
 ## 1. Requisitos de conectividad verificados frente a documentación oficial de Cloudflare
 
@@ -27,4 +27,5 @@ De acuerdo con la documentación oficial vigente de Cloudflare Tunnel (`cloudfla
 
 - Resetea `network_mode: !reset null` respecto al perfil cerrado base y adjunta `connector` (`65532:65532`, `read_only`, `cap_drop: [ALL]`, `--no-autoupdate`, `mem_limit: 256m`, `pids_limit: 64`) **exclusivamente** a `edge` (`internal: true`) + `tunnel_out` (`10.247.145.144/28`).
 - `connector` nunca comparte red ni volúmenes con PostgreSQL, Redis, `api`, `web` ni `receiver`, ni tiene acceso a `proxy/key` (únicamente lee `/run/secrets/proxy.crt`).
-- **Activación posterior por el propietario:** crear el túnel localmente con `cloudflared tunnel create lumaes-commercial` (obteniendo `<UUID>.json` para uso con reglas locales en `tunnel.yml` en lugar de tokens remotos sin filtrado de `path`), instalarlo vía `.\scripts\commercial-provision.ps1 -Action InstallTunnelJson -TunnelJsonPath <ruta>`, configurar DNS CNAME en Cloudflare y ejecutar `.\scripts\commercial-control.ps1 -Action TunnelUp`.
+- **Implementación de cierre para arranque autónomo sin `cert.pem`:** `compose.commercial.tunnel.yaml` pasa `"${LUMAES_TUNNEL_ID:-lumaes-commercial}"` al final de `cloudflared tunnel run`; `provision.cjs tunnel-id` lee únicamente `TunnelID` desde `/keys/tunnel/tunnel.json` y `scripts/commercial-control.ps1 -Action TunnelUp` lo inyecta solo en memoria para `up -d` junto a `--profile prepare --profile tunnel`.
+- **Pre-checks y enlaces verificados en logs reales de `lumaescommercial-connector-1`:** DNS `region1/region2` PASS, UDP QUIC `7844` PASS, TCP HTTP/2 `7844` PASS, Cloudflare API `443` PASS; protocolo primario activo: **`quic`** (`X25519MLKEM768`).

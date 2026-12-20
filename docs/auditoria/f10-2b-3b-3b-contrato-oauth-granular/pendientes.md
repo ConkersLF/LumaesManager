@@ -1,0 +1,7 @@
+# Pendientes al concluir `F10.2B.3B.3B`
+
+1. **Confirmación de revocación externa por el propietario:** Verificar y confirmar que la autorización posiblemente emitida en Mercado Libre durante `F10.2B.3B.3` (`2026-12-18T03:43:21.104Z`) quedó revocada en *Mi cuenta → Seguridad → Aplicaciones conectadas*.
+2. **Envío de consulta oficial a Soporte ML Developers:** Enviar personalmente el cuestionario preparado en [consulta-soporte-mercadolibre.md](consulta-soporte-mercadolibre.md) sin incluir secretos ni identificadores personales privados y conservar la respuesta oficial recibida.
+3. **Evaluación posterior (una vez recibida la respuesta):** Con evidencia oficial suficiente, emitir nueva evaluación para habilitar remediación exacta de [scope-policy.cjs](../../../infrastructure/commercial/scope-policy.cjs) (conservando simetría con [egress.cjs](../../../infrastructure/commercial/egress.cjs)) y validar en aislamiento sintético antes de cualquier despliegue.
+4. **Mejoras diferidas del subsistema diagnóstico (`3B.3A`):** Planificar en fase posterior la purga física automática de sobres diagnósticos vencidos (> 7 días) respetando el trigger `record_change`, y verificación de sobres pendientes antes de retirar llaves en `rekey`.
+5. **Bloqueos vigentes sin cambio:** No desplegar `lumaescommercial:f10-2b-3b-3a`, no abrir `AUTORIZACION_PUNTUAL`, no realizar tercer intento OAuth, no ejecutar `GET /applications`, y mantener detenidas `F10.2B.3B.4`, `F10.2B.4` y `F13.3`.

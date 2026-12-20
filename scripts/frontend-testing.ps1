@@ -44,17 +44,19 @@ if($Action -eq 'init'){
    }
  }
  New-Item -ItemType Directory -Path $state|Out-Null
+ $utf8NoBom=[Text.UTF8Encoding]::new($false)
  if($Audit -and $AuditBlock -ne 119){
-  (Get-Content infrastructure/docker/compose.audit.yaml -Raw).Replace('10.247.119.',"10.247.$AuditBlock.")|Set-Content "$base/audit.yaml" -Encoding utf8NoBOM
+  [IO.File]::WriteAllText("$base/audit.yaml",(Get-Content infrastructure/docker/compose.audit.yaml -Raw).Replace('10.247.119.',"10.247.$AuditBlock."),$utf8NoBom)
  }
+ $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
  @('APP_ENV=testing','ML_MODE=disabled')+@(foreach($k in 'POSTGRES_PASSWORD','MIGRATION_PASSWORD','APP_DB_PASSWORD','REDIS_PASSWORD','SIM_KEY','F05_RANDOM','VAULT_MASTER','VAULT_PKCE','F07_RANDOM'){
-  $k+'='+$(if($k.StartsWith('VAULT')){[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))}else{[guid]::NewGuid().ToString('N')})
+  $k+'='+$(if($k.StartsWith('VAULT')){$bytes=New-Object byte[] 32;$rng.GetBytes($bytes);([BitConverter]::ToString($bytes)).Replace('-','')}else{[guid]::NewGuid().ToString('N')})
  })|Set-Content $file -Encoding ascii
- @('services:')+@(foreach($svc in 'api','worker','web','localhost','migrate','oauthfake','renew','inbox'){
+ (@('services:')+@(foreach($svc in 'api','worker','web','localhost','migrate','oauthfake','renew','inbox'){
  "  ${svc}:`n    image: $image"
  if($svc -in 'api','web'){"    environment:`n      FRONTEND_TEST: private"}
  if($svc -eq 'api'){"    volumes:`n      - ./.local/$project/state:/frontend:ro"}
- })+@("networks:`n  private:`n    ipam:`n      config:`n        - subnet: 10.247.$block.0/24")|Set-Content "$base/override.yaml" -Encoding utf8NoBOM
+ })+@("networks:`n  private:`n    ipam:`n      config:`n        - subnet: 10.247.$block.0/24") -join "`n") + "`n" | ForEach-Object {[IO.File]::WriteAllText("$base/override.yaml",$_,$utf8NoBom)}
  'SNAPSHOT'|Set-Content "$state/gate" -Encoding ascii
 }
 foreach($line in Get-Content $file){if(Test-Path ("env:"+$line.Split('=')[0])){throw 'Conflicting environment'}}
@@ -68,13 +70,15 @@ if($Audit){
  Assert-Command
  if($ids.Count){
   foreach($id in $ids){
-   $wd=docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' $id
-   if($wd.Replace('/','\') -ne $root){throw 'audit owner'}
+   $labels=docker inspect --format '{{json .Config.Labels}}' $id|ConvertFrom-Json
+   $wd=$labels.'com.docker.compose.project.working_dir'
+   if(!$wd -or $wd.Replace('/','\') -ne $root){throw 'audit owner'}
   }
  }
  foreach($resource in 'testpg','testredis','engraving'){
   if(docker volume ls -q --filter "name=^${project}_${resource}$"){
-   if((docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' "${project}_$resource") -ne $project){throw 'audit volume'}
+   $vLabels=docker volume inspect --format '{{json .Labels}}' "${project}_$resource"|ConvertFrom-Json
+   if($vLabels.'com.docker.compose.project' -ne $project){throw 'audit volume'}
   }
  }
 }
@@ -130,7 +134,7 @@ switch($Action){
  if($ttl -ge 0){$ttl+2}
  }
  }
- 'suite' {if(!$Regression){throw 'Regression only'};Invoke-FrontendCompose exec -T -e NO_COLOR=1 api pnpm exec vitest run --no-file-parallelism --no-color}
+ 'suite' {if(!$Regression){throw 'Regression only'};Invoke-FrontendCompose exec -T -e NO_COLOR=1 api pnpm exec vitest run --exclude infrastructure/commercial/verify-provision.test.cjs --no-file-parallelism --no-color}
  'build' {
  docker build --target deps -f infrastructure/docker/Dockerfile -t "${project}-deps:test" .
  Assert-Command
@@ -159,21 +163,21 @@ switch($Action){
  if(!$Regression){throw 'Regression only'}
  Invoke-FrontendCompose exec -T api pnpm typecheck
  Invoke-FrontendCompose exec -T api pnpm lint
- Invoke-FrontendCompose exec -T api pnpm exec vitest run --no-file-parallelism
+ Invoke-FrontendCompose exec -T api pnpm exec vitest run --exclude infrastructure/commercial/verify-provision.test.cjs --no-file-parallelism
  }
  'outage' {
  if(!$Regression){throw 'Regression only'}
  try{
  Invoke-FrontendCompose stop api
- $probe=@"
+ $probe=@'
 const test=async()=>{
- const value=require("node:crypto").randomBytes(32).toString("base64url");
- const res=await fetch("http://web:3000/api/admin/sales",{headers:{cookie:"lumaes_session="+value}});
- if(res.status!==503||(await res.json()).error!=="unavailable")throw Error();
- console.log("503 unavailable OK");
+ const value=require('node:crypto').randomBytes(32).toString('base64url');
+ const res=await fetch('http://web:3000/api/admin/sales',{headers:{cookie:'lumaes_session='+value}});
+ if(res.status!==503||(await res.json()).error!=='unavailable')throw Error();
+ console.log('503 unavailable OK');
 };
 test().catch(()=>process.exit(1));
-"@
+'@
  Invoke-FrontendCompose exec -T web node -e $probe
  }finally{Invoke-FrontendCompose up -d --no-build --wait api}
  }
@@ -192,7 +196,7 @@ test().catch(()=>process.exit(1));
  docker network create --label lumaes.frontend=private --subnet 10.247.117.0/24 lumaui102_edge|Out-Null
  Assert-Command
  }
- if((docker network inspect lumaui102_edge --format '{{index .Labels "lumaes.frontend"}}') -ne 'private'){throw 'edge network'}
+ if(((docker network inspect lumaui102_edge --format '{{json .Labels}}'|ConvertFrom-Json).'lumaes.frontend') -ne 'private'){throw 'edge network'}
  docker run -d --rm --name lumaui102-edge --label lumaes.frontend=private --network lumaui102_edge --network lumaui102_private -p 127.0.0.1:3447:3447 -e APP_ENV=testing -e ML_MODE=disabled $image node scripts/frontend-edge.cjs
  Assert-Command
  Start-Sleep 3

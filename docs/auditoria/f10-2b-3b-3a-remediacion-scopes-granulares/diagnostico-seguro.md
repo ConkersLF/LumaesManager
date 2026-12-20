@@ -1,0 +1,9 @@
+# F10.2B.3B.3A · Diagnóstico privado
+
+La versión scopes-3a-v1 emite en oauth_scope solamente razón fija, longitud saturada, contadores y banderas básicas cuando el análisis lo permite. Nunca se interpolan tokens de scope en los logs. Si el análisis sintáctico falla no se conserva cadena. Si falla el cifrado se emite scope_inventory_unavailable. Una caída de PostgreSQL puede impedir persistir evidencia.
+
+Para rechazo semántico se guarda en flows.scope un sobre v2 AES-256-GCM con clave versionada, dominio de política, instalación, aplicación, vendedor, generación y estado del flujo como AAD. Incluye solo resumen, nombres con gramática restringida, huellas HMAC-SHA-256 de elementos opacos y del conjunto normalizado y vencimiento. Se excluyen nombres que contengan los valores conocidos de credenciales, código o verificador del canje. Los valores opacos no son recuperables. La huella está ligada al flujo, por lo que no sirve como identificador estable entre consentimientos.
+
+scope-review.cjs es una herramienta local de administrador Docker con autenticación PostgreSQL del rol administrativo. Requiere acceso privilegiado al host, sin endpoint HTTP ni sesión web de consulta. Solo selecciona el último rechazo semántico en PREPARACION, instalación y generación vigentes, sin STOP, tokens o identidad, dentro de siete días. Comprueba autenticación del sobre, vencimiento y estructura. El operador debe tratar la salida como privada, sin transcripción, capturas ni intercambio. No hay mecanismo que garantice que un proveedor hostil no codifique datos en un nombre permitido. No reenviar nombres sin revisión.
+
+El plazo restringe el lector. No hay borrado físico automático del sobre ni de copias antiguas. El acceso administrativo directo sigue siendo privilegiado. El recifrado de tokens no rota este diagnóstico. La retirada de la llave antigua puede volverlo ilegible.

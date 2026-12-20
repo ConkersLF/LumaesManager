@@ -15,7 +15,7 @@ services:
     network_mode: !reset null
     networks: [edge, tunnel_out]
     entrypoint: ["cloudflared"]
-    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run", "${LUMAES_TUNNEL_ID:-lumaes-commercial}"]
     volumes:
       - ../commercial/tunnel.yml:/etc/cloudflared/config.yml:ro
       - tunnelkey:/run/secrets:ro

@@ -11,6 +11,7 @@ export interface Readiness {
 
 export type LabJob = { scope: string } & (Probe | {run: string; resource: string; accountId: string});
 export * from './admin-sales';
+export * from './api-usage';
 
 /** Private F11 BFF. Identifiers and decimal quantities stay strings on the wire. */
 export type CatalogClass='standard'|'engraving'|'ambiguous'|'unknown';

@@ -36,6 +36,7 @@ async function main(){
    assert.equal(old.actorId,user.id);
    if(!(profile==='f12'&&process.env.F12_RESTORE==='explicit')&&fs.existsSync(pin)&&fs.readFileSync(pin,'utf8').trim()===old.id+'/'+old.generation&&
      fs.existsSync(dir+'f115')&&fs.readFileSync(dir+'f115','utf8')===old.generation&&fs.readFileSync(dir+'profile','utf8')===profile&&old.expiresAt>new Date(Date.now()+120000)&&old.status==='CONNECTED'){
+      await seedApiUsageAudit(db,old.id,profile);
       console.log('Existing generation reused',profile);return;
    }
  }
@@ -106,6 +107,7 @@ async function main(){
   }
  }
  stage='samples';if(profile!=='f12')await automationSamples(db,market,actor,replies,samples,profile);
+ stage='api-usage';await seedApiUsageAudit(db,connectionId,profile);
  stage='verify';
  assert.equal(await db.salesOrder.count({where:{scope:sales.scope}}),profile==='empty'?0:profile==='f12'?60:54);
  await db.adminSession.update({where:{digest:actor.digest},data:{revokedAt:new Date()}});
@@ -190,5 +192,24 @@ async function automationSamples(db,market,actor,replies,samples,profile){
      await run({op:'evaluate',orders:[String(9007199254740993123n+BigInt(offset))],request});
      await run({op:'decide',request});
    }
- }finally{await queue.close();fake.server.close()}
+  }finally{await queue.close();fake.server.close()}
+}
+
+async function seedApiUsageAudit(db,connectionId,profile){
+  if(profile==='empty')return;
+  const exists=(await db.$queryRaw`SELECT to_regclass('public."ApiUsageAudit"') IS NOT NULL AS ok`)[0]?.ok;
+  if(!exists)return;
+  const {buildSyntheticApiUsageFixtures}=api('./dist/api-usage-fixtures');
+  const rows=buildSyntheticApiUsageFixtures({installationId:connectionId,businessId:b.businessId});
+  for(const row of rows){
+    await db.$executeRaw`
+      INSERT INTO public."ApiUsageAudit"(
+        installation_id,business_id,environment,synthetic,fixture_key,integration_mode,
+        at,operation,method,normalized_path,duration_ms,http_status,block_reason,local_outcome,component,correlation_id,attempt
+      ) VALUES (
+        ${row.installationId}::uuid,${row.businessId}::uuid,${row.environment},${row.synthetic},${row.fixtureKey},${row.integrationMode},
+        ${row.at},${row.operation},${row.method},${row.normalizedPath},${row.durationMs},${row.httpStatus},${row.blockReason},${row.localOutcome},${row.component},${row.correlationId},${row.attempt}
+      ) ON CONFLICT (fixture_key) DO NOTHING
+    `;
+  }
 }

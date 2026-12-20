@@ -7,7 +7,7 @@ import {
 } from './contract-sales';
 import type { StatusMeta } from './format';
 
-export type IntegrationMonitorTab = 'connection' | 'monitor' | 'automations';
+export type IntegrationMonitorTab = 'connection' | 'monitor' | 'automations' | 'apiUsage';
 
 export type FetchIntegrationSnapshotResult =
   | { ok: true; data: IntegrationSnapshot }
@@ -156,6 +156,9 @@ export function parseSafeIntegrationTab(
   rawVista: string | null | undefined,
   options: { labConnectionEnabled: boolean; contractMonitorEnabled: boolean },
 ): IntegrationMonitorTab {
+  if (rawVista === 'consumo') {
+    return 'apiUsage';
+  }
   if (rawVista === 'automatizaciones') {
     return 'automations';
   }
