@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## Preparación sintética de F10.2B.3B.3C · 2026-12-20
+
+Ocho casos nuevos en la suite comercial. Pasaron 17 pruebas seleccionadas y después la regresión de 819/819 pruebas en 44 archivos, 13 controles POSIX, 79 escenarios y 60 comprobaciones visuales. Se completó la revisión interna del contrato. Sigue pendiente la revisión independiente. Sigue vigente el NO-GO de 3B y el entorno permanece en PREPARACION. Antes de modificar la política se requieren evidencia oficial literal, revisión independiente y autorización expresa. Ver [matriz y pruebas reproducibles](docs/auditoria/f10-2b-3b-3b-contrato-oauth-granular/preparacion-3c.md).
+
 ## 2026-12-20 · Recuperación de Windows y panel comercial en preparación
 
 - Se sincronizó `main` con `recuperacion/2026-12-20-lumaes` en `b5e29a8` (`origin/main` en `b5e29a8`), verificando `git fsck` limpio y la conservación de los 11 checkpoints históricos.

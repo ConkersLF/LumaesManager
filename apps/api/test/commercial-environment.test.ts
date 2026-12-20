@@ -768,6 +768,56 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
     }
   });
 
+  describe('F10.2B.3B.3C - preparación sintética sin autorización granular', () => {
+    const policy = req(join(repoRoot, 'infrastructure/commercial/scope-policy.cjs'));
+    const base = 'read offline_access';
+    const ro = 'urn:ml:demo:alpha:/read-only';
+    const rw = 'urn:ml:demo:alpha:/read-write';
+
+    it('distingue inventarios de 375 caracteres aunque coincidan todos los contadores', () => {
+      const sample = (name: string) =>
+        [base, ...Array.from({ length: 10 }, (_, i) =>
+          'urn:ml:demo:' + name + i + 'x'.repeat(i < 6 ? 6 : 5) + ':/read-only',
+        )].join(' ');
+      const left = sample('alpha');
+      const right = sample('bravo');
+      expect(left).toHaveLength(375);
+      expect(policy.summary(left)).toMatchObject({ ml: 10, ro: 10, unique: 12 });
+      expect(policy.summary(left)).toEqual(policy.summary(right));
+      const ring = { active: 'demo', keys: { demo: common.random() } };
+      const inspect = (raw: string) => {
+        expect(policy.validateOAuthScopes(raw)).toMatchObject({ ok: false, reason: 'scope_unexpected', scopes: [] });
+        return policy.review(ring, 'demo', policy.inventory(raw, ring, 'demo', []));
+      };
+      const a = inspect(left);
+      const b = inspect(right);
+      expect(a.names).toHaveLength(10);
+      expect(b.names).toHaveLength(10);
+      expect(a.names).not.toEqual(b.names);
+      expect(a.set).not.toBe(b.set);
+    });
+
+    it.each([
+      base + ' ' + ro + ' ' + rw,
+      rw + ' write ' + base + ' ' + rw,
+      base + ' ' + ro + ' urn:mp:demo:alpha:/read-only',
+      base + ' ' + ro + ' urn:global:admin:alpha:/read-write',
+      'read ' + ro,
+      'offline_access ' + rw,
+    ])('rechaza el conjunto completo sin concesión parcial (%#)', raw => {
+      expect(policy.validateOAuthScopes(raw)).toMatchObject({ ok: false, scopes: [], reason: 'scope_unexpected' });
+    });
+
+    it('mantiene fuera de los nombres las coincidencias parciales con material excluido', () => {
+      const ring = { active: 'demo', keys: { demo: common.random() } };
+      const raw = [base, ro, rw, 'urn:ml:demo:bravo:/read-only'].join(' ');
+      const item = policy.review(ring, 'demo', policy.inventory(raw, ring, 'demo', ['alph']));
+      expect(item.names).toEqual(['urn:ml:demo:bravo:/read-only']);
+      expect(item.fingerprints).toHaveLength(2);
+      expect(JSON.stringify(item)).not.toContain('alpha');
+    });
+  });
+
   it('aísla el inventario, rechaza inyección, cambio de flujo, generación, llave, caducidad y alteración', () => {
     const p = req(join(repoRoot, 'infrastructure/commercial/scope-policy.cjs'));
     const ring = { active: 'k2', keys: { k2: common.random() } };
