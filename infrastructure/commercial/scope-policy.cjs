@@ -5,6 +5,23 @@ const { sealKey, openKey, check } = require('./common.cjs');
 const version = 'scopes-3c-v1';
 const legacyVersions = ['scopes-3a-v1'];
 const basic = new Set(['read', 'write', 'offline_access']);
+// Exact 10 granular URNs empirically returned by Mercado Libre (app 1932960715884204) in F10.2B.3B.4.
+const ATTESTED_3B4_GLOBAL_ADMIN = Object.freeze([
+  'urn:global:admin:info:/read-only',
+  'urn:global:admin:info:/read-write',
+  'urn:global:admin:oauth:/read-only',
+  'urn:global:admin:oauth:/read-write',
+  'urn:global:admin:users:/read-only',
+  'urn:global:admin:users:/read-write',
+]);
+const ATTESTED_3B4_ML = Object.freeze([
+  'urn:ml:all:comunication:/read-write',
+  'urn:ml:mktp:comunication:/read-write',
+  'urn:ml:mktp:invoices:/read-only',
+  'urn:ml:mktp:orders-shipments:/read-only',
+]);
+const ATTESTED_3B4_SCOPES = new Set([...basic, ...ATTESTED_3B4_GLOBAL_ADMIN, ...ATTESTED_3B4_ML]);
+const ALLOWED_REVIEW_MODES = new Set(['candidate-3c', 'attested-3b4']);
 // Descriptive grammar only. Never used to grant permissions.
 const shape = /^urn:([a-z][a-z0-9-]{0,19}):([a-z][a-z0-9-]{0,23}):([a-z][a-z0-9-]{0,47}):\/(read-only|read-write)$/;
 // Bounded descriptive pattern for capturing non-sensitive unknown ML/global URN structure in redacted diagnostic variants only.
@@ -214,8 +231,8 @@ function review(ring, binding, box) {
 
 function getPolicyDescriptor() {
   const raw = process.env.LUMAES_IDENTITY_REVIEW;
-  const rawReviewValid = raw === undefined || raw === '' || raw === 'candidate-3c';
-  const policyMode = raw === 'candidate-3c' ? 'candidate-3c' : 'strict-classic';
+  const rawReviewValid = raw === undefined || raw === '' || ALLOWED_REVIEW_MODES.has(raw);
+  const policyMode = ALLOWED_REVIEW_MODES.has(raw) ? raw : 'strict-classic';
   return {
     policyMode,
     scopePolicyVersion: version,
@@ -225,13 +242,22 @@ function getPolicyDescriptor() {
   };
 }
 
-// Candidate gate is local configuration, never taken from a request.
+// Candidate/attested gates are local configuration, never taken from a request.
 function identityScope(raw) {
   const strict = validateOAuthScopes(raw);
-  if (strict.ok || process.env.LUMAES_IDENTITY_REVIEW !== 'candidate-3c' ||
-      strict.reason !== 'scope_unexpected') return strict;
+  const reviewMode = process.env.LUMAES_IDENTITY_REVIEW;
+  if (strict.ok || !ALLOWED_REVIEW_MODES.has(reviewMode) || strict.reason !== 'scope_unexpected') return strict;
   const parsed = parse(raw);
   if (typeof parsed === 'string' || parsed.duplicate) return strict;
+
+  if (reviewMode === 'attested-3b4') {
+    if (!parsed.scopes.includes('read') || !parsed.scopes.includes('offline_access')) {
+      return { ok: false, reason: 'scope_missing', scopes: [] };
+    }
+    if (parsed.scopes.some(name => !ATTESTED_3B4_SCOPES.has(name))) return strict;
+    return { ok: true, restricted: true, canonical: 'IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED', scopes: [] };
+  }
+
   for (const name of parsed.scopes) {
     if (basic.has(name)) continue;
     const match = shape.exec(name);
@@ -241,5 +267,13 @@ function identityScope(raw) {
   return { ok: true, restricted: true, canonical: 'IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED', scopes: [] };
 }
 
-module.exports = { identityScope, validateOAuthScopes, getPolicyDescriptor, summary, inventory, review };
+module.exports = {
+  identityScope,
+  validateOAuthScopes,
+  getPolicyDescriptor,
+  summary,
+  inventory,
+  review,
+  ATTESTED_3B4_SCOPES: [...ATTESTED_3B4_SCOPES],
+};
 

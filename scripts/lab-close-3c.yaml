@@ -33,7 +33,7 @@ services:
     command: []
   mlfake:
     <<: *lab
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
     command: [mlfake]
   testdb:
     image: ${LAB_POSTGRES:?}

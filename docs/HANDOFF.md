@@ -1,5 +1,14 @@
 # Transferencia al siguiente agente
 
+## `F10.2B.3B.4` completada en diagnóstico y `attested-3b4` lista para revisión/promoción · 2026-12-22
+
+- **Estado comercial actual (`lumaescommercial`):** sigue en **`PREPARACION`**, **`NO-GO COMERCIAL`**, ejecutando `lumaescommercial:3c-close-02` (`7/7` contenedores saludables, `egress` detenido vía `EgressDown`, `0` puertos host, `flows` con el registro `rejected`/`scope_unexpected` de `F10.2B.3B.4`, `0` tokens almacenados). Respaldo vigente post-intento: `D:\RespaldosLumaes\lumaescommercial-prep-20261222-post-f10-2b-3b-4.box`.
+- **Qué ocurrió en `F10.2B.3B.4`:** `POST /oauth/token` HTTP `200` (`452 ms`) → `0` `GET /users/me` → rechazo limpio → `CloseAuthWindow` `CLOSED_AND_RECONCILED` (`rc=0`). `scope-review.cjs` reveló literalmente los `13` scopes reales (`read`, `write`, `offline_access`, `6` `urn:global:admin:{info,oauth,users}:/{read-only,read-write}` y `4` `urn:ml:{all:comunication,mktp:comunication,mktp:invoices,mktp:orders-shipments}`).
+- **Qué quedó preparado y verificado en disco (`lumaescommercial:3c-close-03`, `sha256:d1c3536d...`, aún sin promover):** `-Action SetOwnerPassword`, allowlist cerrada exacta `attested-3b4` (`capabilities=[]`), [`compose.commercial.attested-3b4.review.yaml`](../infrastructure/docker/compose.commercial.attested-3b4.review.yaml), paridad [`commercial-control.ps1`](../scripts/commercial-control.ps1), `3` pruebas en [`oauth-attested-3b4.test.ts`](../apps/api/test/oauth-attested-3b4.test.ts) (`22/22` Vitest + `17/17` portables, `typecheck=0`, `lint=0`, `13/13` POSIX, `run-close-3c.ps1 -Fault None`).
+- **Siguiente paso únicamente bajo confirmación y autorización del propietario:**
+  1. Confirmar que **revocó manualmente la aplicación** en Mercado Libre (*Mi perfil → Seguridad / Aplicaciones conectadas*).
+  2. Autorizar la promoción en `PREPARACION` de `lumaescommercial:3c-close-03` (`Up` → `VerifyClosed` con `$close3c`) y, por separado si procede, `EgressUp` → `OpenAuthWindow` con `@($close3c, 'infrastructure\docker\compose.commercial.attested-3b4.review.yaml')`.
+
 ## Etapa 2 completada y entorno listo en `PREPARACION` (`F10.2B.3B.3C`) · 2026-12-22
 
 - **Estado efectivo al cierre:** **Etapas 1 y 2 completadas** sobre commit local `955a58b` (`main`), imagen **`lumaescommercial:3c-close-02`** (`sha256:4d02c69b7fc2f66391fe2abe7fd20139819911f2a861691f1562af2d010ad2f3`), **`PREPARACION`**, **`NO-GO COMERCIAL`** y `0` solicitudes a Mercado Libre (`flows=0`, `api_audit=0`, `auth_windows=0`).

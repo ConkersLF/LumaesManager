@@ -1,7 +1,7 @@
 # Aprovisionamiento privado e interactivo del entorno comercial Lumaes Manager (Windows + Docker Desktop).
 # Nunca pasa secretos por argumentos CLI, variables de entorno ni archivos versionados: usa unicamente stdin en memoria.
 param(
-  [ValidateSet('Provision', 'VerifyProvision', 'UpdateSeller', 'InstallTunnelJson', 'InstallClientSecret', 'VerifyClientSecret', 'AddEgress', 'VerifyEgress', 'Status')]
+  [ValidateSet('Provision', 'VerifyProvision', 'UpdateSeller', 'SetOwnerPassword', 'InstallTunnelJson', 'InstallClientSecret', 'VerifyClientSecret', 'AddEgress', 'VerifyEgress', 'Status')]
   [string]$Action = 'Provision',
   [string]$ProjectName = 'lumaescommercial',
   [string]$SellerId = '',
@@ -147,8 +147,8 @@ if ($Action -eq 'VerifyProvision') {
 
 if ($Action -eq 'UpdateSeller') {
   $resolvedImg = Resolve-ProvisionCompositionParity
-  if ($resolvedImg -cne 'lumaescommercial:3c-close-02') {
-    throw 'Se requiere la imagen candidata lumaescommercial:3c-close-02 para UpdateSeller.'
+  if ($resolvedImg -cne 'lumaescommercial:3c-close-03') {
+    throw 'Se requiere la imagen candidata lumaescommercial:3c-close-03 para UpdateSeller.'
   }
 
   $targetSeller = if ([string]::IsNullOrWhiteSpace($SellerId)) {
@@ -265,6 +265,43 @@ if ($Action -eq 'VerifyClientSecret') {
   $null = Resolve-ProvisionCompositionParity
   & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-client'))
   if ($LASTEXITCODE -ne 0) { throw 'Client Secret no instalado o invalido en /keys/api/client.' }
+  exit 0
+}
+
+if ($Action -eq 'SetOwnerPassword') {
+  $null = Resolve-ProvisionCompositionParity
+  $drainRaw = '{}' | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'drain-status'))
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo verificar estado cerrado de PostgreSQL antes de SetOwnerPassword.' }
+  $drain = ($drainRaw | Select-Object -Last 1) | ConvertFrom-Json
+  if ($drain.mode -cne 'PREPARACION' -or $drain.state -cne 'CLOSED_AND_RECONCILED' -or $drain.pendingReconciliation -ne $false) {
+    throw "SetOwnerPassword requiere PREPARACION y CLOSED_AND_RECONCILED (actual: $($drain.mode)/$($drain.state))."
+  }
+
+  $s1 = Read-Host 'Nueva contrasena OWNER (minimo 20 caracteres, sin eco)' -AsSecureString
+  $s2 = Read-Host 'Confirma contrasena OWNER' -AsSecureString
+  $p1 = ConvertFrom-SecurePlain $s1
+  $p2 = ConvertFrom-SecurePlain $s2
+  if ($p1.Length -lt 20 -or -not ($p1 -ceq $p2)) {
+    $p1 = $null; $p2 = $null
+    throw 'La contrasena OWNER no coincide o tiene menos de 20 caracteres.'
+  }
+  $payload = (@{ owner = $p1 } | ConvertTo-Json -Compress)
+  $p1 = $null; $p2 = $null
+  $setOwnerJs = "const fs=require('node:fs'),c=require('node:crypto');const i=JSON.parse(fs.readFileSync(0,'utf8').replace(/^\uFEFF/,''));if(!i||typeof i.owner!=='string'||i.owner.length<20)process.exit(2);const sp='/keys/web/owner_salt',dp='/keys/web/owner_digest',tp=dp+'.tmp.'+process.pid;try{const ss=fs.lstatSync(sp);if(!ss.isFile()||ss.uid!==1000||ss.gid!==1000||ss.nlink!==1||(ss.mode&0o7777)!==0o400)process.exit(3);const salt=fs.readFileSync(sp,'utf8');if(!/^[\w-]{43}$/.test(salt))process.exit(4);const dig=c.scryptSync(i.owner,salt,32).toString('hex');fs.writeFileSync(tp,dig,{flag:'wx',mode:0o400});fs.chownSync(tp,1000,1000);const chk=c.scryptSync(i.owner,salt,32);if(!c.timingSafeEqual(chk,Buffer.from(fs.readFileSync(tp,'utf8'),'hex')))process.exit(5);fs.renameSync(tp,dp);fs.chmodSync(dp,0o400);const d2=fs.lstatSync(dp);if(!d2.isFile()||d2.uid!==1000||d2.gid!==1000||d2.nlink!==1||(d2.mode&0o7777)!==0o400||!/^[0-9a-f]{64}$/.test(fs.readFileSync(dp,'utf8')))process.exit(6);console.log('OWNER_DIGEST_UPDATED_OK');}finally{try{if(fs.existsSync(tp))fs.unlinkSync(tp)}catch{}}"
+  try {
+    $payload | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '-e', $setOwnerJs))
+    if ($LASTEXITCODE -ne 0) { throw 'Actualizacion de contrasena OWNER rechazada.' }
+  } finally {
+    $payload = $null
+    [GC]::Collect()
+  }
+
+  $webRunning = @(& docker @($composeArgs + @('--profile', 'prepare', 'ps', '-q', 'web')))
+  if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace(($webRunning -join ''))) {
+    & docker @($composeArgs + @('--profile', 'prepare', 'up', '-d', '--no-deps', '--force-recreate', '--wait', 'web'))
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo recargar el servicio web con la nueva contrasena OWNER.' }
+  }
+  Write-Host 'Contrasena OWNER actualizada de forma segura y servicio web sincronizado (PREPARACION).' -ForegroundColor Green
   exit 0
 }
 

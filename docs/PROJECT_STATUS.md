@@ -1,5 +1,12 @@
 # Memoria operativa · 2026-11-28
 
+## `F10.2B.3B.4` diagnosticada y allowlist exacta `attested-3b4` preparada · 2026-12-22
+
+- **Decisiones vigentes:** **Diagnóstico real `COMPLETADO`** · **Actualización `attested-3b4` `PREPARADA EN CÓDIGO E IMAGEN (:3c-close-03)`** · **Autorización comercial `NO-GO COMERCIAL`** (`lumaescommercial` sigue en `:3c-close-02`, `PREPARACION`, `7/7` contenedores, `0` puertos host, `egress` detenido).
+- **Hallazgo empírico real (`POST /oauth/token` HTTP `200`, `0` `/users/me`, `0` tokens custodiados):** Mercado Libre devolvió **`13` scopes (`375` chars)**: `read`, `write`, `offline_access`, `6` `urn:global:admin:{info,oauth,users}:/{read-only,read-write}` y `4` `urn:ml:*` (`all:comunication`, `mktp:comunication`, `mktp:invoices`, `mktp:orders-shipments`). El rechazo `scope_unexpected` en `:3c-close-02` provino exactamente de los `6` `urn:global:admin:*`. Respaldo post-intento creado en `D:\RespaldosLumaes\lumaescommercial-prep-20261222-post-f10-2b-3b-4.box`. Ver [`f10-2b-3b-4-tercer-intento-oauth/resumen.md`](auditoria/f10-2b-3b-4-tercer-intento-oauth/resumen.md).
+- **Preparación técnica verificada sin desplegar:** `-Action SetOwnerPassword`, `LUMAES_IDENTITY_REVIEW=attested-3b4` en [`scope-policy.cjs`](../infrastructure/commercial/scope-policy.cjs) (lista cerrada de los `13` literales + `capabilities=[]`), [`compose.commercial.attested-3b4.review.yaml`](../infrastructure/docker/compose.commercial.attested-3b4.review.yaml), imagen **`lumaescommercial:3c-close-03`** (`sha256:d1c3536d...`) y [`oauth-attested-3b4.test.ts`](../apps/api/test/oauth-attested-3b4.test.ts) aprobados (`13/13` POSIX, `22/22` Vitest + `17/17` portables Windows, `typecheck=0`, `lint=0`, `run-close-3c.ps1 -Fault None`).
+- **Pendiente para un futuro 4to intento:** confirmación del propietario de revocación manual externa en Mercado Libre y autorización expresa para promover `:3c-close-03` + `OpenAuthWindow` con `compose.commercial.attested-3b4.review.yaml`.
+
 ## Etapa 2 completada y preparación operativa `F10.2B.3B.3C` lista · 2026-12-22
 
 - **Decisiones vigentes:** **Recuperación e infraestructura comercial `LISTA EN PREPARACION` (`Etapa 1 + Etapa 2` completadas)** · **Autorización comercial `NO-GO COMERCIAL`** (`0` solicitudes a Mercado Libre; `F10.2B.3B.4` aún no autorizada).

@@ -370,8 +370,8 @@ describe('F10.2B.3B.3C · auditoría independiente cierre transaccional y concil
     for (const svc of ['provision', 'migrate', 'web', 'proxy', 'receiver', 'api', 'egress']) {
       expect(closeYaml).toContain(svc + ':');
     }
-    expect(closeYaml).toContain('lumaescommercial:3c-close-02');
-    expect(closeYaml).toMatch(/egress:\r?\n\s+image: lumaescommercial:3c-close-02\r?\n\s+profiles: \[egress\]/);
+    expect(closeYaml).toContain('lumaescommercial:3c-close-03');
+    expect(closeYaml).toMatch(/egress:\r?\n\s+image: lumaescommercial:3c-close-03\r?\n\s+profiles: \[egress\]/);
     expect(identityYaml).toMatch(/egress:\r?\n\s+image: lumaescommercial:3c-identity-remediacion-02\r?\n\s+profiles: \[egress\]/);
     expect(closeYaml).not.toContain('LUMAES_IDENTITY_REVIEW');
 
@@ -380,7 +380,7 @@ describe('F10.2B.3B.3C · auditoría independiente cierre transaccional y concil
     const provPs1 = readFileSync(join(repoRoot, 'scripts/commercial-provision.ps1'), 'utf8');
     const serverCjs = readFileSync(join(repoRoot, 'infrastructure/commercial/server.cjs'), 'utf8');
 
-    expect(ctrlPs1).toContain("if ($parity.Image -cne 'lumaescommercial:3c-close-02')");
+    expect(ctrlPs1).toContain("if ($parity.Image -cne 'lumaescommercial:3c-close-03')");
     expect(ctrlPs1).toContain("if ($Action -ne 'CloseAuthWindow') { Assert-Drained (Read-DrainReport 'drain-status') }");
     expect(ctrlPs1).toContain('compose.commercial.close-3c.yaml');
     expect(bkpPs1).toContain('compose.commercial.close-3c.yaml');

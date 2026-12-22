@@ -1,17 +1,17 @@
 # Solo revisión e infraestructura coherente. No activa la política experimental.
 services:
   provision:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
   migrate:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
   web:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
   proxy:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
   receiver:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
   api:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
   egress:
-    image: lumaescommercial:3c-close-02
+    image: lumaescommercial:3c-close-03
     profiles: [egress]

@@ -1,5 +1,9 @@
 # Roadmap y puertas de fase
 
+## `F10.2B.3B.4` diagnosticada y allowlist exacta `attested-3b4` preparada · 2026-12-22
+
+- Completado el tercer intento controlado (`F10.2B.3B.4`) con cierre fail-closed limpio (`CLOSED_AND_RECONCILED`, `0` `/users/me`, `0` tokens) y descifrado literal de los `13` scopes reales de Mercado Libre ([`resumen.md`](auditoria/f10-2b-3b-4-tercer-intento-oauth/resumen.md)). Preparada y validada sin promoción comercial la política de lista cerrada **`attested-3b4`** (`lumaescommercial:3c-close-03`, `sha256:d1c3536d...`, `capabilities=[]`). Sigue vigente **`NO-GO COMERCIAL`** hasta confirmar revocación externa en Mercado Libre y autorizar la promoción y el 4to intento controlado.
+
 ## Etapa 2 completada (`F10.2B.3B.3C` operativa lista en `PREPARACION`) · 2026-12-22
 
 - Completados sobre commit `955a58b` y cierre documental posterior: `InstallClientSecret` privado (`CLIENT_SECRET_OK`), `AddEgress` / `VerifyEgress` (`UPGRADE_V3_OK`, `EGRESS_FILES_OK`), `EgressUp` con `@($close3c, $review3c)` y paridad mTLS `GET /__policy_status` (`candidate-3c`, `scopes-3c-v1`), respaldo cifrado verificado `20261222-egress.box` (`schema=c16ZyAKV4zWe`) con copia externa separada confirmada (`H-07` cerrado) y pausa segura `EgressDown` → `VerifyClosed` (`7` contenedores, `0` puertos, `CLOSED_AND_RECONCILED`, `11` volúmenes). Permanece vigente **`NO-GO COMERCIAL`** y **`F10.2B.3B.4`** sin iniciar hasta autorización expresa del propietario.

@@ -1,0 +1,9 @@
+# Activación simétrica explícita de allowlist exacta empírica F10.2B.3B.4 (custodia restringida capabilities=[]).
+# No activa operaciones comerciales ni renovación; usar únicamente junto a compose.commercial.close-3c.yaml bajo autorización expresa.
+services:
+  api:
+    environment:
+      LUMAES_IDENTITY_REVIEW: attested-3b4
+  egress:
+    environment:
+      LUMAES_IDENTITY_REVIEW: attested-3b4

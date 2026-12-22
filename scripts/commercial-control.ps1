@@ -86,10 +86,10 @@ function Assert-ControlCompositionParity {
 
   $apiReview = Get-ComposeServiceEnvValue $cfg.services.api 'LUMAES_IDENTITY_REVIEW'
   $egressReview = Get-ComposeServiceEnvValue $cfg.services.egress 'LUMAES_IDENTITY_REVIEW'
-  if (-not [string]::IsNullOrEmpty($apiReview) -and $apiReview -cne 'candidate-3c') {
+  if (-not [string]::IsNullOrEmpty($apiReview) -and ($apiReview -cnotin @('candidate-3c', 'attested-3b4'))) {
     throw "Valor invalido en LUMAES_IDENTITY_REVIEW para api: $apiReview"
   }
-  if (-not [string]::IsNullOrEmpty($egressReview) -and $egressReview -cne 'candidate-3c') {
+  if (-not [string]::IsNullOrEmpty($egressReview) -and ($egressReview -cnotin @('candidate-3c', 'attested-3b4'))) {
     throw "Valor invalido en LUMAES_IDENTITY_REVIEW para egress: $egressReview"
   }
   if ($apiReview -cne $egressReview) {
@@ -122,7 +122,7 @@ try {
     try { $owned = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
     if (!$owned) { throw 'ADMIN_TRANSITION_BUSY' }
     $parity = Assert-ControlCompositionParity
-    if ($parity.Image -cne 'lumaescommercial:3c-close-02') { throw 'Transactional close candidate required' }
+    if ($parity.Image -cne 'lumaescommercial:3c-close-03') { throw 'Transactional close candidate required' }
     if ($Action -eq 'Up') {
       & docker @($composeArgs + @('--profile','prepare','up','-d','--no-deps','--no-recreate','--wait','postgres'))
       if ($LASTEXITCODE) { throw 'PostgreSQL unavailable' }
