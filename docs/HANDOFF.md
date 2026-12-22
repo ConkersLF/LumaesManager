@@ -1,5 +1,12 @@
 # Transferencia al siguiente agente
 
+## Etapa 2 completada y entorno listo en `PREPARACION` (`F10.2B.3B.3C`) · 2026-12-22
+
+- **Estado efectivo al cierre:** **Etapas 1 y 2 completadas** sobre commit local `955a58b` (`main`), imagen **`lumaescommercial:3c-close-02`** (`sha256:4d02c69b7fc2f66391fe2abe7fd20139819911f2a861691f1562af2d010ad2f3`), **`PREPARACION`**, **`NO-GO COMERCIAL`** y `0` solicitudes a Mercado Libre (`flows=0`, `api_audit=0`, `auth_windows=0`).
+- **Infraestructura verificada (`EgressDown` aplicado tras respaldo):** `7` contenedores activos saludables (`postgres`, `redis`, `api`, `web`, `proxy`, `receiver`, `connector`), `0` puertos host, `11` volúmenes intactos (incluyendo `lumaescommercial_egresskey`), `seller='663071879'`, `checksum=c16ZyAKV4zWe...` (`guard_v3`), `CLIENT_SECRET_OK`, `EGRESS_FILES_OK`, paridad mTLS `GET /__policy_status` comprobada previamente con `@($close3c, $review3c)` (`candidate-3c` / `scopes-3c-v1`), respaldo vigente verificado `D:\RespaldosLumaes\lumaescommercial-prep-20261222-egress.box` (`2030` B, `schema=c16ZyAKV4zWe`) y custodia externa separada confirmada (`H-07` cerrado).
+- **Siguiente paso únicamente bajo orden expresa del propietario:**
+  1. Cuando el propietario autorice expresamente iniciar **`F10.2B.3B.4`** (`tercer intento controlado`), ejecutar la secuencia con `@($close3c, $review3c)`: `EgressUp` → `VerifyClosed` → `OpenAuthWindow` (con verificación mTLS automática) → consentimiento OAuth puntual del propietario → `CloseAuthWindow` → diagnóstico cifrado `scope-review.cjs` si aplica → `EgressDown`. (Entretanto mantener `NO-GO COMERCIAL`).
+
 ## Corrección de Seller ID y Etapa 1 completada (`F10.2B.3B.3C`) · 2026-12-22
 
 - **Estado operativo de cierre:** **Etapa 1 `COMPLETADA` en `lumaescommercial:3c-close-02`** (`sha256:4d02c69b7fc2f66391fe2abe7fd20139819911f2a861691f1562af2d010ad2f3`), **`PREPARACION`**, **`NO-GO COMERCIAL`** y `0` solicitudes a Mercado Libre. `lumaescommercial` corre sano con `7` contenedores (`postgres`, `redis`, `api`, `web`, `proxy`, `receiver`, `connector`), `installation.seller = '663071879'` y los `5` volúmenes `/keys/*/config` actualizados y verificados (`0` puertos publicados, `10` volúmenes preservados, `egresskey` inexistente).

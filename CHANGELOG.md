@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## Etapa 2 completada (`Client Secret`, `AddEgress`, `Alternativa A` en `PREPARACION` y respaldo `guard_v3`) · 2026-12-22
+
+- Completada con autorización del propietario la **Etapa 2** de `F10.2B.3B.3C` tras consolidar el commit local **`955a58b`** en `main` (`0` secretos, `11/11` etiquetas `checkpoint-*` intactas, sin `git push`), manteniendo **`PREPARACION`**, **`0` solicitudes reales a Mercado Libre**, **`F10.2B.3B.4` no iniciada** y **`NO-GO COMERCIAL`**:
+  - **`Client Secret` privado:** ejecutado por el propietario (`InstallClientSecret` → `POSIX_OK OWNER_MATERIAL_OK BINDING_OK TLS_OK VAULT_OK`, `VerifyClientSecret` → `CLIENT_SECRET_OK`) previo a `AddEgress`.
+  - **Mediador y actualización SQL `guard_v3`:** ejecutados `AddEgress` (`EGRESS_PROVISIONED_OK`, `UPGRADE_V3_OK`, rol `egress_mediator`, tabla `auth_windows`, `checksum=c16ZyAKV4zWe...`) y `VerifyEgress` (`EGRESS_FILES_OK`).
+  - **Paridad `Alternativa A` en `PREPARACION` y cierre seguro `EgressDown`:** ejecutados `EgressUp` con [`compose.commercial.close-3c.yaml`](infrastructure/docker/compose.commercial.close-3c.yaml) + [`compose.commercial.identity-3c.review.yaml`](infrastructure/docker/compose.commercial.identity-3c.review.yaml) (`rc=0`), `VerifyClosed` (`8/8` contenedores, `0` puertos host, `LUMAES_IDENTITY_REVIEW=candidate-3c` en `api` y `egress`), sonda interna mTLS `GET /__policy_status` (`candidate-3c`, `scopes-3c-v1`, `rawReviewValid=true`, `IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED`, `restricted-none-v1`), respaldo cifrado post-`AddEgress` generado y verificado privadamente (`D:\RespaldosLumaes\lumaescommercial-prep-20261222-egress.box`, `2030` B, `schema=c16ZyAKV4zWe`) con copia externa separada de respaldo y clave confirmada por el propietario (`H-07` cerrado), y pausa final con **`EgressDown`** → `VerifyClosed` (`7/7` contenedores activos, `CLOSED_AND_RECONCILED`, `11` volúmenes preservados incluyendo `lumaescommercial_egresskey`, `CLIENT_SECRET_OK`, `EGRESS_FILES_OK`).
+
 ## Corrección de Seller ID, resolución de `HALLAZGO-OP-01` y Etapa 1 completada (`F10.2B.3B.3C`) · 2026-12-22
 
 - Completada la remediación focalizada solicitada por el propietario dentro de `F10.2B.3B.3C` manteniendo **`PREPARACION`**, **`0` nuevas solicitudes reales a Mercado Libre**, **`F10.2B.3B.4` no iniciada** y **`NO-GO COMERCIAL`**:

@@ -1,5 +1,16 @@
 # Memoria operativa · 2026-11-28
 
+## Etapa 2 completada y preparación operativa `F10.2B.3B.3C` lista · 2026-12-22
+
+- **Decisiones vigentes:** **Recuperación e infraestructura comercial `LISTA EN PREPARACION` (`Etapa 1 + Etapa 2` completadas)** · **Autorización comercial `NO-GO COMERCIAL`** (`0` solicitudes a Mercado Libre; `F10.2B.3B.4` aún no autorizada).
+- **Hitos completados sobre commit local `955a58b` (`main`, sin `push`):**
+  1. `InstallClientSecret` privado y `VerifyClientSecret` aprobados (`CLIENT_SECRET_OK`) antes de `AddEgress`.
+  2. `AddEgress` + `VerifyEgress` (`UPGRADE_V3_OK`, `auth_windows=0`, `egress_mediator`, `checksum=c16ZyAKV4zWe...`, `EGRESS_FILES_OK`, volumen `lumaescommercial_egresskey`).
+  3. `EgressUp` con `@($close3c, $review3c)` (`Alternativa A` en `PREPARACION`), `VerifyClosed` (`8/8` contenedores, `0` puertos, simetría `LUMAES_IDENTITY_REVIEW=candidate-3c`), sonda mTLS `GET /__policy_status` (`candidate-3c`, `scopes-3c-v1`, `IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED`).
+  4. Respaldo post-`AddEgress` verificado (`D:\RespaldosLumaes\lumaescommercial-prep-20261222-egress.box`, `2030` B, `schema=c16ZyAKV4zWe`) y copia externa en medios separados confirmada por el propietario (`H-07` cerrado).
+  5. Cierre con **`EgressDown` → `VerifyClosed`** (`7` contenedores saludables: `api`, `connector`, `postgres`, `proxy`, `receiver`, `redis`, `web` en `lumaescommercial:3c-close-02`, `0` puertos host, `drain-status` `CLOSED_AND_RECONCILED`, `11` volúmenes intactos, `CLIENT_SECRET_OK`, `EGRESS_FILES_OK`).
+- **Pendiente para iniciar ventana real (`F10.2B.3B.4`):** únicamente autorización expresa del propietario para abrir `AUTORIZACION_PUNTUAL`.
+
 ## Corrección de Seller ID y Etapa 1 completada (`F10.2B.3B.3C`) · 2026-12-22
 
 - **Decisiones vigentes:** **Etapa 1 comercial `COMPLETADA` (`PREPARACION`)** · **Etapa 2 `PENDIENTE DE AUTORIZACIÓN`** · **Autorización comercial `NO-GO COMERCIAL`** (`0` llamadas a Mercado Libre; cuenta no vinculada; `F10.2B.3B.4` no iniciada).

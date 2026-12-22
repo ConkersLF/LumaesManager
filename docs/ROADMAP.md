@@ -1,5 +1,9 @@
 # Roadmap y puertas de fase
 
+## Etapa 2 completada (`F10.2B.3B.3C` operativa lista en `PREPARACION`) · 2026-12-22
+
+- Completados sobre commit `955a58b` y cierre documental posterior: `InstallClientSecret` privado (`CLIENT_SECRET_OK`), `AddEgress` / `VerifyEgress` (`UPGRADE_V3_OK`, `EGRESS_FILES_OK`), `EgressUp` con `@($close3c, $review3c)` y paridad mTLS `GET /__policy_status` (`candidate-3c`, `scopes-3c-v1`), respaldo cifrado verificado `20261222-egress.box` (`schema=c16ZyAKV4zWe`) con copia externa separada confirmada (`H-07` cerrado) y pausa segura `EgressDown` → `VerifyClosed` (`7` contenedores, `0` puertos, `CLOSED_AND_RECONCILED`, `11` volúmenes). Permanece vigente **`NO-GO COMERCIAL`** y **`F10.2B.3B.4`** sin iniciar hasta autorización expresa del propietario.
+
 ## Corrección de Seller ID y Etapa 1 completada (`F10.2B.3B.3C`) · 2026-12-22
 
 - Resuelto `HALLAZGO-OP-01` (`profiles: [egress]`), corregido `installation.seller` y los `5` archivos `config` a `'663071879'` mediante el nuevo procedimiento soportado `UpdateSeller`, promovida la infraestructura base + túnel comercial a **`lumaescommercial:3c-close-02`** (`sha256:4d02c69b...`, **`Up` → `VerifyClosed` → `TunnelUp` → `VerifyClosed` todos `rc=0`**) y alineado `CT-03`. Verificados `13/13` POSIX, `19/19` Vitest `3c` + `17/17` portables, `typecheck=0`, `lint=0`, `run-close-3c.ps1 -Fault None` (`rc=0`) y laboratorio sintético `UpdateSeller`. Decisiones: **Etapa 1 `COMPLETADA` (`PREPARACION`)** · **Etapa 2 `PENDIENTE DE AUTORIZACIÓN`** · **`NO-GO COMERCIAL`** (`F10.2B.3B.4`, `F10.2B.4` y `F13.3` bloqueadas).
