@@ -6,7 +6,9 @@ param(
   [string]$DestinationPath = '',
   [string]$ProjectName = 'lumaescommercial',
   [switch]$DeferClient,
-  [bool]$WithWindowsSubnets = $true
+  [bool]$WithWindowsSubnets = $true,
+  [string[]]$ExtraComposeFiles = @(),
+  [switch]$AllowLegacy2A
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,6 +20,56 @@ $repo = Split-Path $PSScriptRoot
 $composeArgs = @('compose', '-p', $ProjectName, '-f', (Join-Path $repo 'infrastructure\docker\compose.commercial.yaml'))
 if ($WithWindowsSubnets) {
   $composeArgs += @('-f', (Join-Path $repo 'infrastructure\docker\compose.commercial.windows.yaml'))
+}
+foreach ($extraFile in $ExtraComposeFiles) {
+  if (-not [string]::IsNullOrWhiteSpace($extraFile)) {
+    $fullExtra = if ([System.IO.Path]::IsPathRooted($extraFile)) { [System.IO.Path]::GetFullPath($extraFile) } else { [System.IO.Path]::GetFullPath((Join-Path $repo $extraFile)) }
+    if (-not (Test-Path -LiteralPath $fullExtra -PathType Leaf)) { throw "No existe el overlay compose adicional: $extraFile" }
+    $composeArgs += @('-f', $fullExtra)
+  }
+}
+
+function Assert-BackupCompositionSafety {
+  $rawCfg = & docker @($composeArgs + @('--profile', 'prepare', '--profile', 'install', 'config', '--format', 'json'))
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($rawCfg -join ''))) {
+    throw 'No se pudo resolver la configuracion Compose de respaldo.'
+  }
+  $cfg = ($rawCfg -join "`n") | ConvertFrom-Json
+  $checkServices = @('provision', 'migrate', 'api', 'web', 'proxy')
+  if ($cfg.services.PSObject.Properties.Name -contains 'egress') { $checkServices += 'egress' }
+  $images = @()
+  foreach ($svcName in $checkServices) {
+    $img = [string]$cfg.services.$svcName.image
+    if ([string]::IsNullOrWhiteSpace($img)) { throw "Imagen vacia en servicio $svcName." }
+    $images += $img
+  }
+  $distinct = @($images | Select-Object -Unique)
+  if ($distinct.Count -ne 1) {
+    throw ("Incompatibilidad de imagenes en servicios comerciales ($($distinct -join ', ')). Todos deben usar la misma imagen coherente.")
+  }
+  $resolvedImg = $distinct[0]
+
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $existingImgs = @(& docker ps -a --filter "label=com.docker.compose.project=$ProjectName" --format '{{.Image}}' 2>$null)
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  $hasCandidateContainer = $false
+  foreach ($eImg in $existingImgs) {
+    if (-not [string]::IsNullOrWhiteSpace($eImg) -and $eImg -cmatch '^lumaescommercial:(?!2a$).+') {
+      $hasCandidateContainer = $true
+    }
+  }
+  if ($resolvedImg -ceq 'lumaescommercial:2a') {
+    if ($hasCandidateContainer) {
+      throw 'Degradacion prohibida: el proyecto tiene contenedores candidatos 3c y no puedes ejecutar Backup/Verify/Rehydrate con lumaescommercial:2a.'
+    }
+    if (-not $AllowLegacy2A) {
+      throw 'Overlay candidato requerido: provision/migrate resolverian a lumaescommercial:2a. Indica -ExtraComposeFiles con compose.commercial.identity-3c.yaml (o -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
+    }
+  }
 }
 
 function ConvertFrom-SecurePlain([Security.SecureString]$Sec) {
@@ -92,6 +144,7 @@ if ($Action -eq 'GenerateKey') {
 }
 
 if ($Action -eq 'Backup') {
+  Assert-BackupCompositionSafety
   $full = Assert-ExternalDestination $DestinationPath $false
   Test-WritableDestination $full
 
@@ -138,6 +191,7 @@ if ($Action -eq 'Backup') {
 }
 
 if ($Action -eq 'Verify') {
+  Assert-BackupCompositionSafety
   $full = Assert-ExternalDestination $DestinationPath $true
   $box = ([System.IO.File]::ReadAllText($full, [System.Text.Encoding]::ASCII)).Trim()
   if ($box -notmatch '^v1\.[\w-]+\.[\w-]+\.[\w-]+$') { throw 'Formato o envolvente de respaldo invalida o incompleta.' }
@@ -157,6 +211,7 @@ if ($Action -eq 'Verify') {
 }
 
 if ($Action -eq 'Rehydrate') {
+  Assert-BackupCompositionSafety
   $full = Assert-ExternalDestination $DestinationPath $true
   $box = ([System.IO.File]::ReadAllText($full, [System.Text.Encoding]::ASCII)).Trim()
   if ($box -notmatch '^v1\.[\w-]+\.[\w-]+\.[\w-]+$') { throw 'Formato o envolvente de respaldo invalida o incompleta.' }
@@ -183,7 +238,7 @@ if ($Action -eq 'Rehydrate') {
   try {
     $restorePayload | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'provision', 'restore'))
     if ($LASTEXITCODE -ne 0) { throw 'provision restore rechazado.' }
-    & docker @($composeArgs + @('--profile', 'install', 'up', '-d', '--wait', 'postgres'))
+    & docker @($composeArgs + @('--profile', 'install', 'up', '-d', '--no-recreate', '--wait', 'postgres'))
     if ($LASTEXITCODE -ne 0) { throw 'postgres no arranco.' }
     '{}' | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'migrate'))
     if ($LASTEXITCODE -ne 0) { throw 'migrate fallo.' }

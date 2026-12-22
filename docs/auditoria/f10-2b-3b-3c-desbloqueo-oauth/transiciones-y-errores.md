@@ -1,0 +1,3 @@
+# Transiciones y errores
+
+pending → returned → exchanging → held, rejected o uncertain. El canje no se repite. Un 401, 403, 429, 500, timeout o fallo de custodia exige conciliación, sin reintento. Si falla SQL podría quedar exchanging. Conservar la evidencia de auditoría de contingencia y contrastar contadores tras recuperación. STOP impide persistir con generación obsoleta. Cerrar la ventana bloquea llamadas posteriores. Se conserva la política previa de guardar una identidad ya validada si la ventana vence en vuelo y no hay STOP. Revisar esta distinción antes del GO comercial. Revocar externamente si se emitieron credenciales sin custodia verificable.

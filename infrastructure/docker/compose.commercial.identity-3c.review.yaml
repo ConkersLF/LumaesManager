@@ -1,0 +1,8 @@
+# Activación simétrica explícita para revisión puntual de identidad (solo usar junto a compose.commercial.identity-3c.yaml).
+services:
+  api:
+    environment:
+      LUMAES_IDENTITY_REVIEW: candidate-3c
+  egress:
+    environment:
+      LUMAES_IDENTITY_REVIEW: candidate-3c

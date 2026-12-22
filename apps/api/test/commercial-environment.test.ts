@@ -696,7 +696,7 @@ describe('F10.2B.3A: mediador mTLS, aislamiento egress, modo real acotado y cier
 });
 
 describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de carrera y recuperación', () => {
-  it('valida estrictamente scopes OAuth de Mercado Libre en distintos órdenes y rechaza ausencias, duplicados, desconocidos y formatos inválidos', async () => {
+  it('valida estrictamente scopes OAuth de Mercado Libre en distintos órdenes y rechaza ausencias, desconocidos y formatos inválidos', async () => {
     for (const validScope of [
       'read offline_access',
       'offline_access read',
@@ -742,7 +742,7 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
     }
   });
 
-  it.each(['read read offline_access', 'offline_access read write read', ' read offline_access', 'read offline_access ', 'read  offline_access'])('interpreta SP y conjuntos repetidos %s', scope => {
+  it.each(['read read offline_access', 'offline_access read write read', ' read offline_access', 'read offline_access ', 'read  offline_access'])('normaliza SP y acepta duplicados clásicos con advertencia (%s)', scope => {
     const result = oauth.validateOAuthScopes(scope);
     expect(result.ok).toBe(true);
     expect(result.duplicate).toBe(scope.includes('read read') || scope.includes('write read'));
@@ -843,6 +843,18 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
     expect(() => common.openKey(ring,binding,box)).toThrow();
   });
 
+  it.each(['urn:mp:demo:foo:/read-only','urn:ml:mp:test:/read-only','opaque','urn:global:admin:test:/read-write'])('3C mantiene denegación de %s', scope => {
+    const p = req(join(repoRoot, 'infrastructure/commercial/scope-policy.cjs'));
+    const previous = process.env.LUMAES_IDENTITY_REVIEW;
+    try {
+      process.env.LUMAES_IDENTITY_REVIEW = 'candidate-3c';
+      expect(p.identityScope('read offline_access ' + scope).ok).toBe(false);
+    } finally {
+      if (previous === undefined) delete process.env.LUMAES_IDENTITY_REVIEW;
+      else process.env.LUMAES_IDENTITY_REVIEW = previous;
+    }
+  });
+
   it('calcula expiración dinámica desde expires_in, rechaza refresh_token ausente y scopes inválidos sin guardar tokens ni reintentar', async () => {
     const id = randomUUID();
     const pkce = common.random();
@@ -859,7 +871,7 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
       let instMode = 'AUTORIZACION_PUNTUAL';
       let windowActive = true;
       let stopped = false;
-      let meCalls = 0;
+      let meCalls = 0, tokenCalls = 0;
 
       const fakeDb = {
         query: async (sql: string, args: unknown[] = []) => {
@@ -923,7 +935,7 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
         b,
         'client-secret-test',
         async (url: string, reqOpts: { method: string }) => {
-          if (reqOpts.method === 'POST') return Response.json(tokenPayload);
+          if (reqOpts.method === 'POST') { tokenCalls++; return Response.json(tokenPayload); }
           meCalls++;
           expect(url).toBe('https://api.mercadolibre.com/users/me');
           if (opts.stopDuring) stopped = true;
@@ -947,7 +959,7 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
       const outcome = await coord.finish(begun.key, session);
       const after = Date.now();
       const row = flows.get(begun.key)!;
-      return { outcome, row, meCalls, before, after, coord, key: begun.key, session, markStopped: () => { stopped = true; } };
+      return { outcome, row, meCalls, tokenCalls, before, after, coord, key: begun.key, session, markStopped: () => { stopped = true; } };
     };
 
     // Expiraciones distintas válidas (1800s y 21600s) y scope con write aceptado sin habilitar escrituras.
@@ -1029,6 +1041,30 @@ describe('F10.2B.3A.1: auditoría OAuth scopes, vinculación egress, ventanas de
     expect(captured).toHaveLength(3);
     expect(captured.join('')).not.toMatch(/SYN_A|SYN_R|INJECT|invented|client-secret-test|TG-CODE/);
     expect(JSON.parse(captured[2])).toMatchObject({ length: 375, ml: 1, rw: 1 });
+    const previous = process.env.LUMAES_IDENTITY_REVIEW;
+    try {
+      process.env.LUMAES_IDENTITY_REVIEW = 'candidate-3c';
+      const granular = Array.from({ length: 10 }, (_, i) =>
+        'urn:ml:demo:unknown' + i + 'x'.repeat(i < 6 ? 6 : 5) + ':/read-only').join(' ');
+      expect(granular).toHaveLength(375);
+      const held = await runExchange({ ...payload, scope: granular });
+      expect(held.outcome).toBe('held');
+      expect(held.meCalls).toBe(1);
+      expect(held.tokenCalls).toBe(1);
+      expect(held.row.scope).toBe('IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED');
+      const opened = common.openKey(ring, held.coord.aad + held.key, held.row.tokens, held.row.kid);
+      expect(opened).toMatchObject({ policy: held.row.scope, capabilities: [], evidence: { ml: 10, length: 375 } });
+      await expect(held.coord.finish(held.key,held.session)).rejects.toThrow();
+      for (const scope of ['URN:MP:demo:test:/read-only', granular + 'opaque', 'urn:ml:payments:test:/read-only']) {
+        expect((await runExchange({ ...payload, scope })).meCalls).toBe(0);
+      }
+      for (const opts of [{ meStatus: 500 }, { meId: '42' }, { stopDuring: true }, { custodyFault: true }]) {
+        expect((await runExchange({ ...payload, scope: granular }, opts)).row.tokens).toBeUndefined();
+      }
+    } finally {
+      if (previous === undefined) delete process.env.LUMAES_IDENTITY_REVIEW;
+      else process.env.LUMAES_IDENTITY_REVIEW = previous;
+    }
     const compatible = await runExchange({ ...payload, scope: variant });
     expect(compatible.outcome).toBe('held');
     expect(compatible.meCalls).toBe(1);

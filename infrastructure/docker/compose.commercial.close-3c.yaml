@@ -1,0 +1,16 @@
+# Solo revisión e infraestructura coherente. No activa la política experimental.
+services:
+  provision:
+    image: lumaescommercial:3c-close-01
+  migrate:
+    image: lumaescommercial:3c-close-01
+  web:
+    image: lumaescommercial:3c-close-01
+  proxy:
+    image: lumaescommercial:3c-close-01
+  receiver:
+    image: lumaescommercial:3c-close-01
+  api:
+    image: lumaescommercial:3c-close-01
+  egress:
+    image: lumaescommercial:3c-close-01

@@ -1,11 +1,39 @@
 # Roadmap y puertas de fase
 
+## Auditoría independiente del cierre transaccional `F10.2B.3B.3C` · 2026-12-21
+
+- Concluida revisión independiente del cierre transaccional sin modificar código comercial ([`auditoria-independiente/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/correccion-cierre-transaccional/auditoria-independiente/resumen.md)): **Auditoría técnica `APROBADA CON OBSERVACIONES`** · **Continuidad operativa `LISTA PARA RECUPERACIÓN OPERATIVA CON AUTORIZACIÓN`** · **`NO-GO COMERCIAL`**. Acreditados `lumaescommercial:3c-close-01` (`sha256:05f0b7...`), `7/7` recorridos `run-close-3c.ps1`, `10/10` sondas PostgreSQL 18, `4/4` sondas PowerShell 5.1 y `18/18` Vitest focalizadas (`oauth-close-audit-3c.test.ts` + suites previas; `typecheck=0`, `lint=0`). Quedan documentados `HALLAZGO-CT-01`..`04` sin impedimentos técnicos para recuperación controlada de `lumaescommercial` en `PREPARACION` bajo autorización expresa del propietario y confirmación `H-07`; permanecen bloqueadas `F10.2B.3B.4`, `F10.2B.4` y `F13.3`.
+
+## F10.2B.3B.3C · Cierre transaccional · 2026-12-21
+
+[Corrección focalizada](auditoria/f10-2b-3b-3c-desbloqueo-oauth/correccion-cierre-transaccional/resumen.md). Se bloquean transiciones Docker ante conciliación pendiente por ventana y flujo. 837 pruebas Vitest y siete recorridos adicionales. Aprobada con observaciones en laboratorio. Operación bloqueada, H-07 y revisión independiente pendientes. NO-GO comercial. Instalación detenida, sin vinculación acreditada.
+
+### Verificación operativa previa controlada F10.2B.3B.3C · 2026-12-21
+
+- Ejecutada auditoría operativa no destructiva ([`preparacion-operativa/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/preparacion-operativa/resumen.md)): **Recuperación `BLOQUEADA`** · **Preparación 3er intento `BLOQUEADA`** · **`NO-GO COMERCIAL`** (`F10.2B.3B.4` no iniciada). `lumaescommercial` permanece detenido e intacto (`Exited (255)` × `7`, `10` volúmenes). Requiere confirmar `H-07`, autorización expresa del propietario (`Sección 4`) para recuperar `postgres`/servicios y corrección dirigida en `CloseAuthWindow`/`EgressDown` (`Sección 9`) antes de cualquier ventana OAuth real.
+
+### Remediación final previa a preparación operativa · 2026-12-21
+
+- Completada remediación técnica de `HALLAZGO-01`–`08` y guía operativa de `HALLAZGO-09` dentro de `F10.2B.3B.3C` ([`remediacion-final/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/remediacion-final/resumen.md)): **Remediación técnica `APROBADA`** · **Preparación operativa `LISTA CON CONDICIONES`** · **`NO-GO COMERCIAL`**. Nueva imagen `lumaescommercial:3c-identity-remediacion-02`, overlays desacoplados (`identity-3c.yaml` e `identity-3c.review.yaml`), paridad anti-degradación/mTLS, rechazo JSON estricto, lector CLI `--held` y regresión integral (`46/46` / `837/837` Vitest, `79/79` WireMock, `13/13` POSIX, `Rehydrate` mTLS). Permanecen bloqueadas `F10.2B.3B.4`, `F10.2B.4` y `F13.3` hasta recuperar controladamente `lumaescommercial`, confirmar `H-07` y acreditar contrato oficial granular.
+
+### Auditoría independiente de candidata OAuth · 2026-12-21
+
+- Ejecutada auditoría independiente ([`auditoria-independiente/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/auditoria-independiente/resumen.md)): **Auditoría técnica `APROBADA CON OBSERVACIONES`**, **Preparación 3er intento `LISTA CON CONDICIONES`**, **`NO-GO COMERCIAL`** (`F10.2B.3B.3C` sigue sin promoción comercial y `F10.2B.3B.4`/`F10.2B.4`/`F13.3` permanecen bloqueadas). Acreditado mTLS multi-proceso y `Rehydrate` completo en laboratorio aislado; registrados `HALLAZGO-01` (`migrate` en `:2a`), `HALLAZGO-02` (asimetría de indicador `api`/`egress`) y condiciones de recuperación de `lumaescommercial`.
+
+## F10.2B.3B.3C · Candidata de identidad restringida · 2026-12-21
+
+[Informe y evidencias](auditoria/f10-2b-3b-3c-desbloqueo-oauth/resumen.md). GO condicionado solo en laboratorio. Se validaron 831 pruebas y el recorrido 1+1 con Backup y Verify cerrados. La excepción está desactivada por defecto. Solo una revisión independiente y autorización expresa permitirían sustituir la exigencia de conocer cada scope antes de identificar al vendedor. Se conserva el NO-GO comercial. Se observaron siete contenedores comerciales detenidos, sin intervención.
+
 ## Estado vigente · Post-recuperación (2026-12-20)
 
 Tras la consolidación hasta `b5e29a8` y la recuperación posterior al formateo de Windows:
 - **Completadas en simulación privada (`ML_MODE=disabled`, `lumaes_test`):** `F0`–`F10` (`F10.1`), `F10.2A` (`10.2A.1`–`10.2A.2`), `F11.1`–`F11.5.1`, `F12.1`–`F12.6.1` (`F12.6A`), `F13.1`, `F13.2` y `F13.7.1A` (monitor informativo de consumo API en `lumaes_test`). `lumaui102`, `lumaaudit155` y `lumaes-manager-test-f03` están recuperados en Docker; `lumaf12local`, `lumareg102` y `lumaes-manager` requieren reconstrucción en Docker.
-- **Pista comercial aislada (`lumaescommercial`):** implementadas en código y validadas previamente `F10.2B.2`–`F10.2B.3A.1` (`checkpoint-f10-2b-prepublicacion-comercial` en `d663daf`), `F10.2B.3B.2A` y `F10.2B.3B.3A` (`scope-policy.cjs`). El entorno comercial `lumaescommercial` funciona en `PREPARACION` con siete contenedores, sin puertos publicados en Windows, sin autorización vinculada y con el Client Secret diferido.
+- **Pista comercial aislada (`lumaescommercial`):** implementadas en código y validadas previamente `F10.2B.2`–`F10.2B.3A.1` (`checkpoint-f10-2b-prepublicacion-comercial` en `d663daf`), `F10.2B.3B.2A` y `F10.2B.3B.3A` (`scope-policy.cjs`). El entorno comercial `lumaescommercial` funciona en `PREPARACION` con siete contenedores, sin puertos publicados en Windows, sin autorización vinculada y con el Client Secret diferido. En `49421b6` se agregó preparación sintética inicial ([`preparacion-3c.md`](auditoria/f10-2b-3b-3b-contrato-oauth-granular/preparacion-3c.md)) y en la [auditoría independiente 3C](auditoria/f10-2b-3b-3b-contrato-oauth-granular/auditoria-independiente-3c/resumen.md) se emitió **Decisión técnica `APROBADA CON OBSERVACIONES`** y **`NO-GO COMERCIAL`** (`F10.2B.3B.3C` sigue sin implementación ni desbloqueo funcional).
 - El propietario confirmó la revocación anterior. Mantener `F10.2B.3B.3B` en **NO-GO** y bloqueadas `F10.2B.3B.3C`, `F10.2B.3B.4`, `F10.2B.4` y `F13.3` hasta confirmar los permisos granulares con evidencia oficial y obtener autorización expresa. En Mercado Libre Developers, Productos → Autenticación y autorización → Lumaes Manager, el formulario impidió avanzar porque exige certificación del Developer Partner Program. No se envió la consulta ni se creó un ticket.
+
+### Remediación de auditoría independiente 3C · 2026-12-20
+
+- Ejecutada dentro de `F10.2B.3B.3C` sin abrir nueva fase ni alterar la política OAuth: [`remediacion-auditoria-3c/`](auditoria/f10-2b-3b-3b-contrato-oauth-granular/remediacion-auditoria-3c/resumen.md) (`Decisión técnica: APROBADA CON OBSERVACIONES` · `NO-GO COMERCIAL`). Endurecidos inventario diagnóstico (`scopes-3c-v1` + compatibilidad `scopes-3a-v1`), `scope-review.cjs` y recifrado atómico en `admin.cjs rekey`, validados en `lumaaudit155` (`45/45` / `827/827`), `lumaremed3c` e imagen aislada `lumaescommercial:f10-2b-3b-3c-remediacion`; `lumaescommercial` permanece sin despliegue nuevo ni tercer consentimiento.
 
 ## F10.2A · 2026-12-13
 

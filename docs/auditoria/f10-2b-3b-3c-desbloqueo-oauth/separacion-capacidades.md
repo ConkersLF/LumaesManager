@@ -1,0 +1,3 @@
+# Separacion capacidades
+
+El recorrido es parse → clasificación → presupuesto de identidad → cotejo del vendedor → custodia → revisión humana. Sin transición a operación. H-06 en apps/api/src/market/connection.ts mantiene su propio contrato clásico y almacenamiento. No recibe filas flows ni secretos comerciales. server.cjs presenta held en cuarentena. panel carece de SELECT tokens. oauth puede consultar flows por diseño y archive exporta material cifrado. admin.cjs lo verifica y restringe rekey. scope-review.cjs solo selecciona rechazos. No se añadieron consumidores de ventas, renovación, pagos, mensajes o F13.

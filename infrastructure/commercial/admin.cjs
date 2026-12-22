@@ -1,5 +1,6 @@
 'use strict';
 const { check, db, hash, seal, open, openKey, sealKey, validateRing, ringMarker } = require('./common.cjs');
+const { review } = require('./scope-policy.cjs');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 
@@ -43,6 +44,33 @@ function getTablesForChecksum(cs, dump = null) {
 
 function readStdinJson() {
   return JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
+}
+
+async function reconciliation(q, installation) {
+  const args = [installation.generation, installation.seller];
+  const [counts] = await q(`SELECT
+    count(*) FILTER (WHERE status='exchanging')::int AS pending,
+    count(*) FILTER (WHERE status='uncertain')::int AS uncertain,
+    count(*) FILTER (WHERE status='held')::int AS held
+    FROM flows WHERE generation=$1`, args.slice(0,1));
+  const hasWindows = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0].ok;
+  const windows = hasWindows ? await q(`SELECT aw.window_id, aw.status, aw.token_calls, aw.me_calls,
+      CASE WHEN aw.status='active' THEN 'ACTIVE'
+           WHEN f.status='exchanging' THEN 'IN_FLIGHT'
+           WHEN f.status='uncertain' THEN 'UNCERTAIN'
+           WHEN aw.token_calls=0 AND aw.me_calls=0 AND aw.close_reason NOT LIKE 'flow:%' THEN 'UNUSED'
+           WHEN aw.token_calls=1 AND aw.me_calls=1 AND f.status='held' AND f.tokens IS NOT NULL
+             AND f.identity_id=$2 AND aw.seller=$2 THEN 'HELD'
+           WHEN aw.token_calls=1 AND f.status='rejected' AND f.tokens IS NULL AND aw.seller=$2 THEN 'REJECTED'
+           ELSE 'UNRESOLVED' END AS result
+    FROM auth_windows aw LEFT JOIN flows f ON f.generation=aw.generation AND aw.close_reason='flow:'||f.state
+    WHERE aw.generation=$1 ORDER BY aw.opened_at DESC,aw.window_id`, args) : [];
+  const unresolved = windows.filter(w => !['HELD','REJECTED','UNUSED'].includes(w.result));
+  const state = counts.pending ? 'CLOSED_PENDING_RECONCILIATION' :
+    counts.uncertain || unresolved.length ? 'UNCERTAIN_REQUIRES_REVIEW' : 'CLOSED_AND_RECONCILED';
+  return { state, windows, heldFlows: counts.held, inFlightExchanging: counts.pending,
+    uncertainFlows: counts.uncertain, unreconciledTokenWindows: unresolved.filter(w=>w.token_calls).length,
+    pendingReconciliation: state !== 'CLOSED_AND_RECONCILED' };
 }
 
 async function admin(b, cmd) {
@@ -141,9 +169,14 @@ async function admin(b, cmd) {
       await q(guardV3);
       await q('UPDATE installation SET checksum=$1', [KNOWN_V4_GUARDED]);
       console.log('UPGRADE_V3_OK');
+     } else if (cmd === 'drain-status') {
+      const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
+      check(i.id === b.id && !i.stopped && i.mode === 'PREPARACION', 'EGRESS_STOP_BLOCKED');
+      console.log(JSON.stringify({mode:i.mode,generation:i.generation,...await reconciliation(q,i)}));
     } else if (openingAuth) {
       const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
       check(i.id === b.id && !i.stopped && i.mode === 'PREPARACION', 'open_auth_blocked');
+      check(!(await reconciliation(q,i)).pendingReconciliation, 'pending_reconciliation');
       const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
       check(hasAw === true, 'egress_not_ready');
       const rawTtl = input && input.ttlSec !== undefined ? Number(input.ttlSec) : 600;
@@ -172,13 +205,14 @@ async function admin(b, cmd) {
       await q(
         "UPDATE flows SET status='revoked',code=NULL,verifier=NULL,reason='window_closed',updated=now() WHERE status IN ('pending','returned')",
       );
-      await q(
-        "UPDATE flows SET status='uncertain',code=NULL,verifier=NULL,reason='window_closed',updated=now() WHERE status='exchanging' AND updated < now() - interval '30 seconds'",
-      );
+
       await q("UPDATE installation SET mode='PREPARACION'");
       await q("INSERT INTO journal(category,generation,reason) VALUES('auth_closed',$1,'owner_normal_close')", [i.generation]);
-      const heldCount = Number((await q("SELECT count(*) AS c FROM flows WHERE status='held'"))[0]?.c || 0);
-      console.log(JSON.stringify({ mode: 'PREPARACION', generation: i.generation, stopped: false, heldFlows: heldCount }));
+      const report = await reconciliation(q,i);
+      if (report.pendingReconciliation) {
+        await q("INSERT INTO journal(category,generation,reason) VALUES('auth_closed',$1,$2)",[i.generation,report.state]);
+      }
+      console.log(JSON.stringify({mode:'PREPARACION', generation:i.generation, stopped:false, ...report}));
     } else if (cmd === 'rekey') {
       const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
       check(i.id === b.id && isRecognizedChecksum(i.checksum));
@@ -188,12 +222,33 @@ async function admin(b, cmd) {
       for (const row of rows) {
         const aad = aadBase + '|' + row.generation + row.state;
         const plain = openKey(newRing, aad, row.tokens, row.kid);
+        check(!plain.policy, 'restricted-rekey-disabled');
         const reboxed = sealKey(newRing, aad, plain);
         await q('UPDATE flows SET tokens=$1,kid=$2,updated=now() WHERE state=$3', [reboxed.box, reboxed.kid, row.state]);
       }
+      const diagRows = await q(
+        "SELECT state,generation,scope,updated FROM flows WHERE scope IS NOT NULL AND status='rejected' AND updated > now() - interval '7 days' FOR UPDATE",
+      );
+      let rekeyedScopes = 0;
+      for (const drow of diagRows) {
+        const diagBinding = [i.id, i.app, i.seller, drow.generation, drow.state].join('|');
+        let item;
+        try {
+          item = review(newRing, diagBinding, drow.scope);
+        } catch (err) {
+          if (err && err.message === 'expired') continue;
+          throw err;
+        }
+        const reboxedScope = sealKey(newRing, item.version + '|' + diagBinding, item);
+        await q('UPDATE flows SET scope=$1,updated=$2 WHERE state=$3', [reboxedScope.box, drow.updated, drow.state]);
+        rekeyedScopes++;
+      }
       const nextMarker = ringMarker(newRing, b.pkce, i.id);
       await q('UPDATE installation SET vault_kid=$1, marker=$2', [newRing.active, nextMarker]);
-      await q("INSERT INTO journal(category,generation,reason) VALUES('rekey',$1,$2)", [i.generation, 'kid:' + newRing.active]);
+      await q("INSERT INTO journal(category,generation,reason) VALUES('rekey',$1,$2)", [
+        i.generation,
+        'kid:' + newRing.active + (rekeyedScopes ? ':scopes=' + rekeyedScopes : ''),
+      ]);
     } else if (cmd === 'stop') {
       const res = await q("UPDATE installation SET stopped=true,generation=generation+1,mode='DESHABILITADO' RETURNING generation");
       const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
@@ -318,6 +373,12 @@ async function admin(b, cmd) {
       for (const row of rows) {
         const aad = [i.id, i.seller, i.app, i.lab, 'https://api.lumaes.store/auth/mercadolibre/callback', row.generation].join('|');
         const unlocked = openKey(ring, aad + row.state, row.tokens, row.kid);
+        const marker = 'IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED';
+        if (unlocked.policy || row.scope === marker) {
+          check(unlocked.policy === marker && row.scope === marker &&
+            Array.isArray(unlocked.capabilities) && unlocked.capabilities.length === 0 &&
+            unlocked.evidence?.version === 'scopes-3c-v1' && unlocked.evidence.ml > 0);
+        }
         check(
           unlocked &&
             typeof unlocked.access === 'string' &&

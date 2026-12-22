@@ -7,7 +7,8 @@ param(
   [string]$TunnelJsonPath = '',
   [switch]$ReplaceTunnelJson,
   [bool]$WithWindowsSubnets = $true,
-  [string[]]$ExtraComposeFiles = @()
+  [string[]]$ExtraComposeFiles = @(),
+  [switch]$AllowLegacy2A
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,9 +26,54 @@ if ($WithWindowsSubnets) {
 }
 foreach ($extraFile in $ExtraComposeFiles) {
   if (-not [string]::IsNullOrWhiteSpace($extraFile)) {
-    $composeArgs += @('-f', $extraFile)
-    $egressArgs += @('-f', $extraFile)
+    $fullExtra = if ([System.IO.Path]::IsPathRooted($extraFile)) { [System.IO.Path]::GetFullPath($extraFile) } else { [System.IO.Path]::GetFullPath((Join-Path $repo $extraFile)) }
+    if (-not (Test-Path -LiteralPath $fullExtra -PathType Leaf)) { throw "No existe el overlay compose adicional: $extraFile" }
+    $composeArgs += @('-f', $fullExtra)
+    $egressArgs += @('-f', $fullExtra)
   }
+}
+
+function Resolve-ProvisionCompositionParity {
+  $rawCfg = & docker @($egressArgs + @('--profile', 'prepare', '--profile', 'egress', '--profile', 'install', 'config', '--format', 'json'))
+  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($rawCfg -join ''))) {
+    throw 'No se pudo resolver la configuracion Compose para aprovisionamiento.'
+  }
+  $cfg = ($rawCfg -join "`n") | ConvertFrom-Json
+  $servicesToCheck = @('provision', 'migrate', 'web', 'proxy', 'receiver', 'api', 'egress')
+  $images = @()
+  foreach ($svcName in $servicesToCheck) {
+    $img = [string]$cfg.services.$svcName.image
+    if ([string]::IsNullOrWhiteSpace($img)) { throw "Imagen vacia en servicio $svcName." }
+    $images += $img
+  }
+  $distinct = @($images | Select-Object -Unique)
+  if ($distinct.Count -ne 1) {
+    throw ("Incompatibilidad de imagenes Compose entre servicios ($($distinct -join ', ')).")
+  }
+  $resolvedImg = $distinct[0]
+
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $existingImgs = @(& docker ps -a --filter "label=com.docker.compose.project=$ProjectName" --format '{{.Image}}' 2>$null)
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  $hasCandidateContainer = $false
+  foreach ($eImg in $existingImgs) {
+    if (-not [string]::IsNullOrWhiteSpace($eImg) -and $eImg -cmatch '^lumaescommercial:(?!2a$).+') {
+      $hasCandidateContainer = $true
+    }
+  }
+  if ($resolvedImg -ceq 'lumaescommercial:2a') {
+    if ($hasCandidateContainer) {
+      throw 'Degradacion prohibida: existen contenedores candidatos 3c y no puedes ejecutar herramientas 2A sobre este proyecto.'
+    }
+    if (-not $AllowLegacy2A) {
+      throw 'Overlay candidato requerido: falta -ExtraComposeFiles con compose.commercial.identity-3c.yaml (usa -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
+    }
+  }
+  return $resolvedImg
 }
 
 function ConvertFrom-SecurePlain([Security.SecureString]$Sec) {
@@ -87,7 +133,8 @@ function Test-SecretVolumePermissions {
     if ($LASTEXITCODE -ne 0 -or $ports) { throw 'Published ports or inspection failure.' }
     $run += @('--network',"container:$pg")
   } else { $run += @('--network','none') }
-  $run += @('lumaescommercial:2a','/verify/verify-provision.cjs',$Mode)
+  $resolvedImg = Resolve-ProvisionCompositionParity
+  $run += @($resolvedImg,'/verify/verify-provision.cjs',$Mode)
   & docker @run
   if ($LASTEXITCODE -ne 0) { throw 'Verification blocked. Do not repeat Provision.' }
 }
@@ -103,6 +150,7 @@ if ($Action -eq 'Status') {
 }
 
 if ($Action -eq 'InstallClientSecret') {
+  $null = Resolve-ProvisionCompositionParity
   Write-Host 'ATENCION: Solo ejecutar en ventana autorizada de F10.2B.3. El entorno permanece en ML_MODE=PREPARACION.' -ForegroundColor Yellow
   $sc = Read-Host 'Client Secret de Mercado Libre (sin eco)' -AsSecureString
   $clientPlain = ConvertFrom-SecurePlain $sc
@@ -124,15 +172,17 @@ if ($Action -eq 'InstallClientSecret') {
 }
 
 if ($Action -eq 'VerifyClientSecret') {
+  $null = Resolve-ProvisionCompositionParity
   & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-client'))
   if ($LASTEXITCODE -ne 0) { throw 'Client Secret no instalado o invalido en /keys/api/client.' }
   exit 0
 }
 
 if ($Action -eq 'AddEgress') {
+  $null = Resolve-ProvisionCompositionParity
   & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', 'provision', 'add-egress'))
   if ($LASTEXITCODE -ne 0) { throw 'Aprovisionamiento aditivo de egress rechazado.' }
-  & docker @($egressArgs + @('--profile', 'install', 'up', '-d', '--wait', 'postgres'))
+  & docker @($egressArgs + @('--profile', 'install', 'up', '-d', '--no-recreate', '--wait', 'postgres'))
   if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL comercial no disponible para upgrade_v3.' }
   '{}' | & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'upgrade_v3'))
   if ($LASTEXITCODE -ne 0) { throw 'Actualizacion SQL aditiva guard_v3 fallida.' }
@@ -142,12 +192,14 @@ if ($Action -eq 'AddEgress') {
 }
 
 if ($Action -eq 'VerifyEgress') {
+  $null = Resolve-ProvisionCompositionParity
   & docker @($egressArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-egress'))
   if ($LASTEXITCODE -ne 0) { throw 'Verificacion de egress fallida.' }
   exit 0
 }
 
 if ($Action -eq 'InstallTunnelJson') {
+  $null = Resolve-ProvisionCompositionParity
   if ([string]::IsNullOrWhiteSpace($TunnelJsonPath)) {
     $TunnelJsonPath = Read-Host 'Ruta absoluta al archivo JSON del tunel (<UUID>.json generado por cloudflared fuera del repositorio)'
   }
@@ -167,6 +219,7 @@ if ($Action -eq 'InstallTunnelJson') {
 }
 
 # Provision inicial interativo (por defecto difiere Client Secret real hasta F10.2B.3).
+$null = Resolve-ProvisionCompositionParity
 $seller = Read-Host 'Expected Seller ID de Mercado Libre (solo digitos)'
 if ($seller -notmatch '^[1-9]\d{0,19}$') { throw 'Seller ID invalido.' }
 
@@ -203,7 +256,7 @@ try {
   [GC]::Collect()
 }
 
-& docker @($composeArgs + @('--profile', 'install', 'up', '-d', '--wait', 'postgres'))
+& docker @($composeArgs + @('--profile', 'install', 'up', '-d', '--no-recreate', '--wait', 'postgres'))
 if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL comercial no arranco.' }
 
 '{}' | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'migrate'))

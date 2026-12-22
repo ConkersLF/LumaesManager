@@ -1,0 +1,3 @@
+# Reproduccion defecto
+
+En scripts/run-close-3c.ps1, LegacyCase crea una fila exchanging sintética y ejecuta la versión previa de admin.cjs en la imagen remediacion-02. Reproduce el algoritmo anterior con cinco intervalos de dos segundos y una recreación Docker real en el proyecto aislado. A los diez segundos aún hay trabajo pendiente, pero cambian los IDs. La prueba recrea la secuencia defectuosa, sin ejecutar una copia completa del antiguo controlador. La consulta histórica por generación también dio cero incidencias con una custodia anterior y una segunda ventana incierta. Evidencias LEGACY_RECREATED_WITH_PENDING y PRIOR_HELD_MASKED_UNCERTAIN_IN_OLD_QUERY.

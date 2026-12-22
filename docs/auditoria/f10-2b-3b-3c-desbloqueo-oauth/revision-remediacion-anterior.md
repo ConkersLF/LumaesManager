@@ -1,0 +1,3 @@
+# Revision remediacion anterior
+
+H-02 conserva exclusiones, fragmentos y minimización. H-03 mantiene summary como descripción sin autorización operativa. H-04 selecciona hasta 50 rechazos de la generación y distingue vigencia. No confundir el diagnóstico con identidad. rekey se interrumpe al abrir una credencial restringida antes de recifrarla. El rollback SQL no cubre sincronización de ficheros ni marcador tras commit. Ante divergencia, mantener STOP y conservar ambos llaveros para recuperación aislada. No se encontró verify-remed3c-recovery.cjs en el árbol revisado. Se aporta scripts/verify-identity-3c.cjs para este recorrido, sin certificar rekey ni sustituir el ensayo histórico de rotación.

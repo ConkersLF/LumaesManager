@@ -1,5 +1,5 @@
 'use strict';
-const { hash, random, check, seal, open, sealKey } = require('./common.cjs');
+const { hash, random, check, seal, open, sealKey, parseStrictJson } = require('./common.cjs');
 const { createMediator, classifyAndValidate } = require('./egress.cjs');
 
 const states = Object.freeze([
@@ -27,7 +27,7 @@ const PREPARE_TTL_SEC = 30;
 const AUTH_TTL_SEC = 300;
 const CONFIRM_TTL_SEC = 120;
 
-const { validateOAuthScopes, summary, inventory } = require('./scope-policy.cjs');
+const { identityScope, validateOAuthScopes, summary, inventory, getPolicyDescriptor } = require('./scope-policy.cjs');
 
 function policy(method, url, bodyParams = null) {
   const opts =
@@ -117,6 +117,11 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
         actor.session,
     );
     await gate();
+    const desc = getPolicyDescriptor();
+    check(desc.rawReviewValid, 'policy_config_invalid');
+    if (typeof options.verifyPolicySymmetry === 'function') {
+      await options.verifyPolicySymmetry(desc);
+    }
     const state = random();
     const prepareNonce = random();
     const verifier = random();
@@ -270,14 +275,41 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
   async function finish(key, session) {
     check(session === grant.session);
     const row = await change(
-      "UPDATE flows SET status='exchanging',updated=now() WHERE state=$1 AND session_hash=$2 AND status='returned' AND updated > now() - interval '120 seconds'",
-      [key, hash(session)],
+      (b.lab ? '' : `WITH claim AS (
+         UPDATE auth_windows SET close_reason='flow:'||$1
+         WHERE window_id=$3 AND status='active' AND close_reason IS NULL
+           AND generation=(SELECT generation FROM installation WHERE NOT stopped AND mode='AUTORIZACION_PUNTUAL')
+           AND token_calls=0 AND expires_at>now()
+           AND EXISTS (SELECT 1 FROM flows WHERE state=$1 AND session_hash=$2 AND status='returned')
+         RETURNING generation) `) +
+      "UPDATE flows SET status='exchanging',updated=now() WHERE state=$1 AND session_hash=$2 AND status='returned' AND updated > now() - interval '120 seconds'" +
+        (b.lab ? '' : ' AND generation=(SELECT generation FROM claim)'),
+      b.lab ? [key, hash(session)] : [key, hash(session), grant.windowId],
     );
     let diagnostic = null;
     let outcome = 'uncertain';
     let reason = 'uncertain';
+    let receivedToken = null;
+    let form = null;
+    const trySealDiagnostic = tokenObj => {
+      if (!tokenObj || typeof tokenObj !== 'object' || tokenObj.scope === undefined) return null;
+      try {
+        const excluded = [client, tokenObj.access_token, tokenObj.refresh_token];
+        if (form) excluded.push(form.get('code'), form.get('code_verifier'));
+        return inventory(
+          tokenObj.scope,
+          ring,
+          [b.id, b.app, b.seller, grant.generation, key].join('|'),
+          excluded,
+        );
+      } catch {
+        console.warn(JSON.stringify({ event: 'scope_inventory_unavailable' }));
+        return null;
+      }
+    };
+
     try {
-      const form = new URLSearchParams({
+      form = new URLSearchParams({
         grant_type: 'authorization_code',
         client_id: b.app,
         client_secret: client,
@@ -286,91 +318,179 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
         redirect_uri: callback,
       });
 
+
+
+      const desc = getPolicyDescriptor();
+      if (!desc.rawReviewValid) {
+        throw Object.assign(Error('policy_config_invalid'), {
+          deterministicOutcome: 'rejected',
+          deterministicReason: 'policy_config_invalid',
+        });
+      }
+      if (typeof options.verifyPolicySymmetry === 'function') {
+        try {
+          await options.verifyPolicySymmetry(desc);
+        } catch (err) {
+          const symReason =
+            err?.blockReason || (err?.message === 'policy_mismatch' ? 'policy_mismatch' : 'policy_sync_required');
+          throw Object.assign(Error(symReason), {
+            deterministicOutcome: 'rejected',
+            deterministicReason: symReason,
+          });
+        }
+      }
+
       async function mediatedJson(method, path, opts) {
+        const callDesc = getPolicyDescriptor();
+        check(callDesc.rawReviewValid, 'policy_config_invalid');
         const res = await mediator.mediate(method, origin + path, opts, {
           correlationId: key.slice(0, 24),
           attempt: 1,
           windowId: grant.windowId,
+          apiPolicyMode: callDesc.policyMode,
+          apiScopePolicyVersion: callDesc.scopePolicyVersion,
+          apiReviewValid: callDesc.rawReviewValid,
         });
         check(res.status === 200 && !res.redirected && /^application\/json\b/.test(res.headers.get('content-type') || ''));
         const text = await res.text();
         check(text.length < 32768);
-        return JSON.parse(text, (k, v, c) => (k === 'user_id' || k === 'id' ? (c.source && typeof v === 'number' ? c.source : v) : v));
+        try {
+          return parseStrictJson(text, ['user_id', 'id']);
+        } catch (err) {
+          throw Object.assign(Error('response_invalid'), {
+            deterministicOutcome: 'rejected',
+            deterministicReason: 'response_invalid',
+            cause: err,
+          });
+        }
       }
 
       const requestStart = Date.now();
       const token = await mediatedJson('POST', '/oauth/token', { body: form });
-      check(token && typeof token === 'object' && !Array.isArray(token));
-      const scopeCheck = validateOAuthScopes(token.scope);
-      if (!scopeCheck.ok || scopeCheck.duplicate) {
-        console.warn(JSON.stringify({
-          event: 'oauth_scope', reason: scopeCheck.reason || 'scope_duplicate',
-          ...summary(token.scope),
-        }));
-      }
-      if (!scopeCheck.ok) {
+      if (!token || typeof token !== 'object' || Array.isArray(token)) {
         outcome = 'rejected';
-        reason = scopeCheck.reason;
-        if (reason === 'scope_unexpected' || reason === 'scope_missing') {
-          try {
-            diagnostic = inventory(token.scope, ring, [b.id, b.app, b.seller, grant.generation, key].join('|'),
-              [client, token.access_token, token.refresh_token, form.get('code'), form.get('code_verifier')]);
-          } catch {
-            console.warn(JSON.stringify({ event: 'scope_inventory_unavailable' }));
-          }
-        }
-      } else if (typeof token.refresh_token !== 'string' || !/^[!-~]{1,4096}$/.test(token.refresh_token)) {
-        outcome = 'rejected';
-        reason = 'refresh_token_missing';
+        reason = 'response_invalid';
       } else {
-        check(
-          typeof token.access_token === 'string' &&
-            /^[!-~]{1,4096}$/.test(token.access_token) &&
-            token.access_token !== token.refresh_token &&
-            token.token_type?.toLowerCase() === 'bearer' &&
-            Number.isSafeInteger(token.expires_in) &&
-            token.expires_in > 0 &&
-            token.expires_in <= 86400,
-        );
-
-        const expires = requestStart + token.expires_in * 1000;
-        check(Date.now() < expires);
-        const me = await mediatedJson('GET', '/users/me', { headers: { authorization: 'Bearer ' + token.access_token } });
-        check(Date.now() < expires);
-        if (!me || typeof me !== 'object' || typeof me.id !== 'string' || !/^[1-9]\d{0,19}$/.test(me.id)) {
+        receivedToken = token;
+        const scopeCheck = identityScope(token.scope);
+        if (!scopeCheck.ok || scopeCheck.duplicate) {
+          console.warn(
+            JSON.stringify({
+              event: 'oauth_scope',
+              reason: scopeCheck.reason || 'scope_duplicate',
+              ...summary(token.scope),
+            }),
+          );
+        }
+        if (!scopeCheck.ok) {
           outcome = 'rejected';
-          reason = 'identity_missing';
+          reason = scopeCheck.reason;
+          if (reason === 'scope_unexpected' || reason === 'scope_missing') {
+            diagnostic = trySealDiagnostic(token);
+          }
+        } else if (typeof token.refresh_token !== 'string' || !/^[!-~]{1,4096}$/.test(token.refresh_token)) {
+          outcome = 'rejected';
+          reason = 'refresh_token_missing';
+          diagnostic = trySealDiagnostic(token);
         } else if (
-          typeof token.user_id !== 'string' ||
-          !/^[1-9]\d{0,19}$/.test(token.user_id) ||
-          me.id !== b.seller ||
-          token.user_id !== b.seller
+          typeof token.access_token !== 'string' ||
+          !/^[!-~]{1,4096}$/.test(token.access_token) ||
+          token.access_token === token.refresh_token ||
+          token.token_type?.toLowerCase() !== 'bearer' ||
+          !Number.isSafeInteger(token.expires_in) ||
+          token.expires_in <= 0 ||
+          token.expires_in > 86400
         ) {
           outcome = 'rejected';
+          reason = 'token_invalid';
+          diagnostic = trySealDiagnostic(token);
+        } else if (typeof token.user_id !== 'string' || !/^[1-9]\d{0,19}$/.test(token.user_id)) {
+          outcome = 'rejected';
+          reason = 'identity_missing';
+          diagnostic = trySealDiagnostic(token);
+        } else if (token.user_id !== b.seller) {
+          outcome = 'rejected';
           reason = 'identity_mismatch';
+          diagnostic = trySealDiagnostic(token);
         } else {
-          const { kid, box } = sealKey(ring, aad + key, {
-            access: token.access_token,
-            refresh: token.refresh_token,
-            expires,
-          });
-          // Once exchange and identity validation succeed, persist custody even if window TTL elapsed mid-flight,
-          // while still honoring EmergencyStop (stopped=false and current generation).
-          const heldRes = await db.query(
-            "UPDATE flows SET tokens=$2,kid=$3,scope=$4,identity_id=$5,status='held',code=NULL,verifier=NULL,reason=NULL,updated=now() WHERE state=$1 AND status='exchanging' AND generation=(SELECT generation FROM installation WHERE NOT stopped) RETURNING state",
-            [key, box, kid, scopeCheck.canonical, me.id],
-          );
-          check(heldRes.rowCount === 1);
-          if (!b.lab && grant.windowId) {
-            await db.query(
-              "UPDATE auth_windows SET status='consumed',closed_at=now(),close_reason='exchange_held' WHERE window_id=$1 AND status='active'",
-              [grant.windowId],
-            ).catch(() => {});
+          const expires = requestStart + token.expires_in * 1000;
+          if (Date.now() >= expires) {
+            outcome = 'rejected';
+            reason = 'token_expired';
+            diagnostic = trySealDiagnostic(token);
+          } else {
+            const me = await mediatedJson('GET', '/users/me', { headers: { authorization: 'Bearer ' + token.access_token } });
+            if (Date.now() >= expires) {
+              outcome = 'rejected';
+              reason = 'token_expired';
+              diagnostic = trySealDiagnostic(token);
+            } else if (!me || typeof me !== 'object' || Array.isArray(me)) {
+              outcome = 'rejected';
+              reason = 'response_invalid';
+              diagnostic = trySealDiagnostic(token);
+            } else if (typeof me.id !== 'string' || !/^[1-9]\d{0,19}$/.test(me.id)) {
+              outcome = 'rejected';
+              reason = 'identity_missing';
+              diagnostic = trySealDiagnostic(token);
+            } else if (me.id !== b.seller) {
+              outcome = 'rejected';
+              reason = 'identity_mismatch';
+              diagnostic = trySealDiagnostic(token);
+            } else {
+              const restriction = scopeCheck.restricted
+                ? {
+                    policy: scopeCheck.canonical,
+                    capabilities: [],
+                    evidence: summary(token.scope),
+                    inventory: inventory(token.scope, ring, [b.id, b.app, b.seller, grant.generation, key].join('|'), [
+                      client,
+                      token.access_token,
+                      token.refresh_token,
+                      form.get('code'),
+                      form.get('code_verifier'),
+                    ]),
+                  }
+                : {};
+              const { kid, box } = sealKey(ring, aad + key, {
+                ...restriction,
+                access: token.access_token,
+                refresh: token.refresh_token,
+                expires,
+              });
+              // Once exchange and identity validation succeed, persist custody even if window TTL elapsed mid-flight,
+              // while still honoring EmergencyStop (stopped=false and current generation).
+              const heldRes = await db.query(
+                "UPDATE flows SET tokens=$2,kid=$3,scope=$4,identity_id=$5,status='held',code=NULL,verifier=NULL,reason=NULL,updated=now() WHERE state=$1 AND status='exchanging' AND generation=(SELECT generation FROM installation WHERE NOT stopped) RETURNING state",
+                [key, box, kid, scopeCheck.canonical, me.id],
+              );
+              check(heldRes.rowCount === 1);
+              if (!b.lab && grant.windowId) {
+                await db
+                  .query(
+                    "UPDATE auth_windows SET status='consumed',closed_at=now(),close_reason=COALESCE(close_reason,'exchange_held') WHERE window_id=$1 AND status='active'",
+                    [grant.windowId],
+                  )
+                  .catch(() => {});
+              }
+              return 'held';
+            }
           }
-          return 'held';
         }
       }
-    } catch {
+    } catch (err) {
+      if (err && err.deterministicOutcome === 'rejected' && err.deterministicReason) {
+        outcome = 'rejected';
+        reason = err.deterministicReason;
+        if (receivedToken && diagnostic === null) {
+          diagnostic = trySealDiagnostic(receivedToken);
+        }
+      } else if (
+        err &&
+        ['policy_mismatch', 'policy_config_invalid', 'policy_sync_required'].includes(err.blockReason || err.message)
+      ) {
+        outcome = 'rejected';
+        reason = err.blockReason || err.message;
+      }
       /* Never retry ambiguous exchange. */
     }
     try {
@@ -380,7 +500,7 @@ function coordinator(db, b, client, transport, grant, redis = null, options = {}
       );
       if (!b.lab && grant.windowId) {
         await db.query(
-          "UPDATE auth_windows SET status='consumed',closed_at=now(),close_reason=$2 WHERE window_id=$1 AND status='active'",
+          "UPDATE auth_windows SET status='consumed',closed_at=now(),close_reason=COALESCE(close_reason,$2) WHERE window_id=$1 AND status='active'",
           [grant.windowId, 'exchange_' + reason],
         ).catch(() => {});
       }

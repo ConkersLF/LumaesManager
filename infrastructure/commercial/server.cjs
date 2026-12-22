@@ -2,10 +2,11 @@
 const https = require('node:https');
 const crypto = require('node:crypto');
 const { URL } = require('node:url');
-const { file, optionalFile, check, hash, db, random, loadSecrets } = require('./common.cjs');
+const { file, optionalFile, check, hash, db, random, loadSecrets, parseStrictJson } = require('./common.cjs');
 const { receive } = require('./receiver.cjs');
 const { states, prepareRequest, callbackRequest, coordinator, AUTH_TTL_SEC, CONFIRM_TTL_SEC } = require('./oauth.cjs');
 const { startMediatorProcess, createMediator } = require('./egress.cjs');
+const { getPolicyDescriptor } = require('./scope-policy.cjs');
 
 const role = process.argv[2];
 const manager = 'manager.lumaes.store';
@@ -51,6 +52,12 @@ const ERROR_LABELS = {
   scope_unexpected: 'Permisos OAuth inesperados devueltos por Mercado Libre',
   scope_invalid: 'Formato o valores inválidos en scope devuelto por Mercado Libre',
   refresh_token_missing: 'Refresh Token ausente en respuesta de Mercado Libre',
+  token_invalid: 'Credenciales devueltas con formato o vigencia incompatibles',
+  token_expired: 'Token expirado antes de completar la verificación',
+  response_invalid: 'Respuesta externa ambigua o incompatible',
+  policy_mismatch: 'Política OAuth asimétrica entre servicios',
+  policy_config_invalid: 'Configuración de política OAuth inválida',
+  policy_sync_required: 'Falta verificación de política entre servicios',
   uncertain: 'Resultado incierto en intercambio (sin reintento automático)',
   owner_revoked: 'Revocada por el propietario',
   window_closed: 'Ventana puntual cerrada por el propietario',
@@ -134,6 +141,10 @@ function createMediatedTransport(egressUrl, caPem, clientCertPem = null, clientK
         windowId: meta.windowId,
         correlationId: meta.correlationId,
         attempt: meta.attempt,
+        apiPolicyMode: meta.apiPolicyMode,
+        apiScopePolicyVersion: meta.apiScopePolicyVersion,
+        apiReviewValid: meta.apiReviewValid,
+
       });
       const req = https.request(
         {
@@ -145,7 +156,7 @@ function createMediatedTransport(egressUrl, caPem, clientCertPem = null, clientK
           ...(clientCertPem && clientKeyPem ? { cert: clientCertPem, key: clientKeyPem } : {}),
           servername: u.hostname,
           headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) },
-          timeout: 4500,
+          timeout: 8000,
         },
         res => {
           const chunks = [];
@@ -180,6 +191,71 @@ function createMediatedTransport(egressUrl, caPem, clientCertPem = null, clientK
   };
 }
 
+function probeEgressPolicy(egressUrl, caPem, clientCertPem = null, clientKeyPem = null) {
+  const apiDesc = getPolicyDescriptor();
+  if (!apiDesc.rawReviewValid) {
+    const err = Error('policy_config_invalid');
+    err.blockReason = 'policy_config_invalid';
+    return Promise.reject(err);
+  }
+  const u = new URL(egressUrl);
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        port: Number(u.port || 443),
+        path: '/__policy_status',
+        method: 'GET',
+        ca: caPem,
+        ...(clientCertPem && clientKeyPem ? { cert: clientCertPem, key: clientKeyPem } : {}),
+        servername: u.hostname,
+        timeout: 2500,
+      },
+      res => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => {
+          try {
+            const body = parseStrictJson(Buffer.concat(chunks).toString('utf8'));
+            if (res.statusCode === 409 || body.rawReviewValid === false) {
+              const err = Error('policy_config_invalid');
+              err.blockReason = 'policy_config_invalid';
+              return reject(err);
+            }
+            if (res.statusCode !== 200 || body.ok !== true) {
+              const err = Error('policy_sync_required');
+              err.blockReason = 'policy_sync_required';
+              return reject(err);
+            }
+            if (body.policyMode !== apiDesc.policyMode || body.scopePolicyVersion !== apiDesc.scopePolicyVersion) {
+              const err = Error('policy_mismatch');
+              err.blockReason = 'policy_mismatch';
+              return reject(err);
+            }
+            resolve({ api: apiDesc, egress: body });
+          } catch {
+            const err = Error('policy_sync_required');
+            err.blockReason = 'policy_sync_required';
+            reject(err);
+          }
+        });
+      },
+    );
+    req.on('error', () => {
+      const err = Error('policy_sync_required');
+      err.blockReason = 'policy_sync_required';
+      reject(err);
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      const err = Error('policy_sync_required');
+      err.blockReason = 'policy_sync_required';
+      reject(err);
+    });
+    req.end();
+  });
+}
+
 async function start() {
   const mlMode = process.env.ML_MODE;
   const syntheticHarness = process.env.ML_SYNTHETIC_OAUTH_HARNESS === 'isolated-browser-test';
@@ -193,7 +269,7 @@ async function start() {
       !process.env.F07_SECRET,
   );
 
-  if (['migrate', 'guard', 'upgrade_v2', 'upgrade_v3', 'open-auth', 'close-auth', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
+  if (['migrate', 'guard', 'upgrade_v2', 'upgrade_v3', 'open-auth', 'close-auth', 'drain-status', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
     const b = loadSecrets('admin');
     return require('./admin.cjs')(b, role);
   }
@@ -205,6 +281,7 @@ async function start() {
   const allowRealPunctualAuth = !syntheticHarness && b.lab === false && mlMode === states[2];
   const allowAuth = allowSyntheticAuth || allowRealPunctualAuth;
   check([states[0], states[1]].includes(mlMode) || allowAuth);
+  if (role === 'api' || role === 'egress') check(getPolicyDescriptor().rawReviewValid, 'policy_config_invalid');
 
   const sql = { web: 'panel', receiver: 'intake', api: 'oauth', egress: 'egress_mediator' }[role];
   const pool = sql ? db(sql, b.password) : null;
@@ -225,6 +302,7 @@ async function start() {
       expectedClientId: b.app,
       expectedRedirectUri: 'https://api.lumaes.store/auth/mercadolibre/callback',
       enforceWindowDb: true,
+      requirePolicySync: true,
       component: 'egress_mediator',
       getGrant: async () => {
         if (mlMode !== states[2]) return { mode: mlMode, generation: 0, expires: 0, enforceWindow: true };
@@ -250,8 +328,9 @@ async function start() {
         cert: selfCert,
         key: selfKey,
         minVersion: 'TLSv1.2',
-        requestTimeout: 10000,
-        headersTimeout: 8000,
+        requestTimeout: 20000,
+    headersTimeout: 10000,
+    
         requestCert: true,
         rejectUnauthorized: true,
         ca: [selfCert, apiPeer],
@@ -306,9 +385,11 @@ async function start() {
     const egressCa = optionalFile('egress');
     check(egressUrl === 'https://egress:8443' && egressCa && typeof b.client === 'string', 'closed');
     const rawTransport = createMediatedTransport(egressUrl, egressCa, selfCert, selfKey);
+    const verifyPolicySymmetry = () => probeEgressPolicy(egressUrl, egressCa, selfCert, selfKey);
     oauthHarnessCfg = {
       authUrl: null,
       transport: rawTransport,
+      verifyPolicySymmetry,
     };
   }
 
@@ -338,7 +419,9 @@ async function start() {
       };
       return {
         grant,
-        coord: coordinator(pool, b, b.client, oauthHarnessCfg.transport, grant, redis),
+        coord: coordinator(pool, b, b.client, oauthHarnessCfg.transport, grant, redis, {
+          verifyPolicySymmetry: oauthHarnessCfg.verifyPolicySymmetry,
+        }),
       };
     }
     const grant = {
@@ -374,7 +457,7 @@ async function start() {
           cert: selfCert,
           key: selfKey,
           headers: { host: 'api', 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) },
-          timeout: 4000,
+          timeout: 17000,
         },
         res => {
           const chunks = [];
@@ -406,8 +489,9 @@ async function start() {
     cert: selfCert,
     key: selfKey,
     minVersion: 'TLSv1.2',
-    requestTimeout: 10000,
-    headersTimeout: 8000,
+    requestTimeout: 20000,
+    headersTimeout: 10000,
+
     ...(enforceMtls ? { requestCert: true, rejectUnauthorized: true, ca: peerCas } : {}),
   };
 
@@ -450,8 +534,15 @@ async function start() {
           let built;
           try {
             built = await buildOAuthService(body.sessionToken, body.csrf, inst.generation);
-          } catch {
-            return send(403, JSON.stringify({ error: 'no_active_window' }), { 'content-type': 'application/json' });
+            if (typeof oauthHarnessCfg?.verifyPolicySymmetry === 'function') {
+              await oauthHarnessCfg.verifyPolicySymmetry();
+            }
+          } catch (err) {
+            return send(
+              403,
+              JSON.stringify({ error: err?.blockReason || err?.message || 'no_active_window' }),
+              { 'content-type': 'application/json' },
+            );
           }
           grantsBySessionHash.set(hash(body.sessionToken), built.grant);
           const started = await built.coord.begin({
@@ -477,7 +568,17 @@ async function start() {
           }
           if (!flowRow) return send(400, JSON.stringify({ error: 'no_flow' }), { 'content-type': 'application/json' });
           const tx = oauthHarnessCfg.transport;
-          const svc = coordinator(pool, b, b.client, tx, activeGrant, redis, allowSyntheticAuth ? { authUrl: oauthHarnessCfg.authUrl } : {});
+          const svc = coordinator(
+            pool,
+            b,
+            b.client,
+            tx,
+            activeGrant,
+            redis,
+            allowSyntheticAuth
+              ? { authUrl: oauthHarnessCfg.authUrl }
+              : { verifyPolicySymmetry: oauthHarnessCfg.verifyPolicySymmetry },
+          );
           const outcome = await svc.finish(flowRow.state, body.sessionToken);
           grantsByStateHash.delete(flowRow.state);
           return send(200, JSON.stringify({ outcome }), { 'content-type': 'application/json' });
@@ -557,7 +658,7 @@ async function start() {
             cert: selfCert,
             key: selfKey,
             headers: h,
-            timeout: 4000,
+            timeout: 18500,
           },
           r => {
             res.writeHead(r.statusCode, sanitizeHeadersForProxy(r.headers));
@@ -802,4 +903,12 @@ if (require.main === module) {
   });
 }
 
-module.exports = { presentQuarantineView, sanitizeHeadersForProxy, safeEqualText, createMediator, startMediatorProcess };
+module.exports = {
+  presentQuarantineView,
+  sanitizeHeadersForProxy,
+  safeEqualText,
+  createMediator,
+  startMediatorProcess,
+  createMediatedTransport,
+  probeEgressPolicy,
+};

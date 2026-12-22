@@ -238,6 +238,144 @@ function db(role, password, database = 'quarantine') {
   return pool;
 }
 
+function parseStrictJson(rawText, preserveIntKeys = []) {
+  check(typeof rawText === 'string' && rawText.length > 0 && rawText.length <= 65536, 'invalid_json');
+  const text = rawText;
+  const len = text.length;
+  let pos = 0;
+
+  const skipWs = () => {
+    while (pos < len) {
+      const ch = text.charCodeAt(pos);
+      if (ch === 0x20 || ch === 0x09 || ch === 0x0a || ch === 0x0d) pos++;
+      else break;
+    }
+  };
+
+  const scanString = () => {
+    const start = pos;
+    check(text.charCodeAt(pos) === 0x22, 'invalid_json');
+    pos++;
+    while (pos < len) {
+      const ch = text.charCodeAt(pos);
+      if (ch === 0x22) {
+        pos++;
+        return JSON.parse(text.slice(start, pos));
+      }
+      if (ch < 0x20) throw Error('invalid_json');
+      if (ch === 0x5c) {
+        pos++;
+        check(pos < len, 'invalid_json');
+        const esc = text.charCodeAt(pos);
+        if (esc === 0x75) {
+          pos += 5;
+          check(pos <= len, 'invalid_json');
+        } else {
+          pos++;
+        }
+      } else {
+        pos++;
+      }
+    }
+    throw Error('invalid_json');
+  };
+
+  const scanNumber = () => {
+    const start = pos;
+    if (text[pos] === '-') pos++;
+    check(pos < len && text[pos] >= '0' && text[pos] <= '9', 'invalid_json');
+    if (text[pos] === '0') {
+      pos++;
+    } else {
+      while (pos < len && text[pos] >= '0' && text[pos] <= '9') pos++;
+    }
+    if (pos < len && text[pos] === '.') {
+      pos++;
+      check(pos < len && text[pos] >= '0' && text[pos] <= '9', 'invalid_json');
+      while (pos < len && text[pos] >= '0' && text[pos] <= '9') pos++;
+    }
+    if (pos < len && (text[pos] === 'e' || text[pos] === 'E')) {
+      pos++;
+      if (pos < len && (text[pos] === '+' || text[pos] === '-')) pos++;
+      check(pos < len && text[pos] >= '0' && text[pos] <= '9', 'invalid_json');
+      while (pos < len && text[pos] >= '0' && text[pos] <= '9') pos++;
+    }
+    check(pos > start, 'invalid_json');
+  };
+
+  const scanValue = () => {
+    skipWs();
+    check(pos < len, 'invalid_json');
+    const ch = text[pos];
+    if (ch === '{') {
+      pos++;
+      skipWs();
+      const seen = new Set();
+      if (text[pos] === '}') {
+        pos++;
+        return;
+      }
+      while (true) {
+        skipWs();
+        const key = scanString();
+        if (seen.has(key)) throw Error('duplicate_json_key');
+        seen.add(key);
+        skipWs();
+        check(text[pos] === ':', 'invalid_json');
+        pos++;
+        scanValue();
+        skipWs();
+        if (text[pos] === ',') {
+          pos++;
+          continue;
+        }
+        check(text[pos] === '}', 'invalid_json');
+        pos++;
+        return;
+      }
+    }
+    if (ch === '[') {
+      pos++;
+      skipWs();
+      if (text[pos] === ']') {
+        pos++;
+        return;
+      }
+      while (true) {
+        scanValue();
+        skipWs();
+        if (text[pos] === ',') {
+          pos++;
+          continue;
+        }
+        check(text[pos] === ']', 'invalid_json');
+        pos++;
+        return;
+      }
+    }
+    if (ch === '"') {
+      scanString();
+      return;
+    }
+    if (ch === 't' && text.startsWith('true', pos)) { pos += 4; return; }
+    if (ch === 'f' && text.startsWith('false', pos)) { pos += 5; return; }
+    if (ch === 'n' && text.startsWith('null', pos)) { pos += 4; return; }
+    if (ch === '-' || (ch >= '0' && ch <= '9')) {
+      scanNumber();
+      return;
+    }
+    throw Error('invalid_json');
+  };
+
+  scanValue();
+  skipWs();
+  check(pos === len, 'invalid_json');
+
+  const keySet = preserveIntKeys instanceof Set ? preserveIntKeys : new Set(preserveIntKeys);
+  if (!keySet.size) return JSON.parse(text);
+  return JSON.parse(text, (k, v, ctx) => (keySet.has(k) && typeof v === 'number' && ctx?.source ? ctx.source : v));
+}
+
 module.exports = {
   file,
   optionalFile,
@@ -253,4 +391,5 @@ module.exports = {
   sealKey,
   openKey,
   db,
+  parseStrictJson,
 };

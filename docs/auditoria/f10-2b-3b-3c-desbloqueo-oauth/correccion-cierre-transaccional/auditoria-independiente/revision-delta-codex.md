@@ -1,0 +1,21 @@
+# Revisión del delta implementado por Codex
+
+Se contrastó el árbol local respecto al estado previo de remediación operativa (`lumaescommercial:3c-identity-remediacion-02`), validando el alcance exacto reportado por Codex para el cierre transaccional.
+
+## 1. Archivos comerciales inspeccionados
+
+| Archivo | Cambio principal acreditado | Verificación independiente |
+|---|---|---|
+| [`infrastructure/commercial/admin.cjs`](../../../../../infrastructure/commercial/admin.cjs) | `reconciliation(q, installation)` correlacionando `auth_windows aw LEFT JOIN flows f ON f.generation=aw.generation AND aw.close_reason='flow:'||f.state`; subcomando `drain-status`; compuerta `!pendingReconciliation` en `open-auth`; `close-auth` devolviendo reporte completo sin recrear nada | Inspeccionado líneas `49-74`, `172-215`; validado en SQL real (`lc3probe01`) y Vitest/PS |
+| [`infrastructure/commercial/oauth.cjs`](../../../../../infrastructure/commercial/oauth.cjs) | `WITH claim AS (UPDATE auth_windows SET close_reason='flow:'||$1 WHERE window_id=$3 AND status='active' AND close_reason IS NULL ...)` enlazado a transición `returned -> exchanging` (`278-288`), preservando `flow:<state>` mediante `COALESCE` en líneas `470` y `503` | Inspeccionado `255-563`; validada atomicidad concurrente (`Promise.allSettled`) y rutas `held`/`rejected`/`uncertain` |
+| [`infrastructure/commercial/egress.cjs`](../../../../../infrastructure/commercial/egress.cjs) | Refuerzo SQL en `consume_egress_call` exigiendo `EXISTS (SELECT 1 FROM auth_windows WHERE window_id=$1 AND left(close_reason,29)='flow:'||$6)` (`359-365`) antes de admitir llamadas | Confirmado contra PostgreSQL 18 real que rechaza `NULL` o `correlationId` distinto devolviendo `window_denied` con `token_calls=0` |
+| [`infrastructure/commercial/server.cjs`](../../../../../infrastructure/commercial/server.cjs) | Inclusión del rol `'drain-status'` en arranque administrativo (línea `272`) preservando transporte mTLS y timeouts existentes (`8000` / `18500` ms) | Inspeccionado `95-425`, `605-705`; confirmado mTLS real en los `7` recorridos |
+| [`infrastructure/commercial/scope-policy.cjs`](../../../../../infrastructure/commercial/scope-policy.cjs) | Sin cambios en esta intervención | SHA-256 `df1506c0542a4b692673f0e3a582d9cdfa5e2ac5a08f3c49d0257d9bcd505c57` idéntico a `3c-identity-remediacion-02` |
+| [`infrastructure/commercial/guard_v3.sql`](../../../../../infrastructure/commercial/guard_v3.sql) | Sin cambios en esta intervención (`close_reason='ttl_expired'` preexistente en línea `48`) | Revisado íntegramente (`1-81`); origen acreditado de `HALLAZGO-CT-01` |
+
+## 2. Scripts PowerShell, Compose y arneses
+
+- [`scripts/commercial-control.ps1`](../../../../../scripts/commercial-control.ps1): agrega Mutex global de Windows por proyecto (`Global\LumaesControl_$ProjectName`), exige imagen `lumaescommercial:3c-close-01` (`125`), verifica `Assert-Drained (Read-DrainReport 'drain-status')` antes de mutar contenedores en `Up`/`Down`/`EgressUp`/`EgressDown`/`OpenAuthWindow`, usa `--no-recreate` en arranque de `postgres`, espera acotada (`10 s`, pausa `500 ms`) en `CloseAuthWindow` exigiendo `Assert-Drained` antes de cualquier recreación y evita recrear si `api`/`egress`/`web` ya están en `PREPARACION`.
+- [`scripts/commercial-backup.ps1`](../../../../../scripts/commercial-backup.ps1) y [`scripts/commercial-provision.ps1`](../../../../../scripts/commercial-provision.ps1): preservan `--no-recreate`, verifican homogeneidad de imagen en servicios y excluyen degradación silenciosa a `:2a` sin `-AllowLegacy2A`, pero sus textos guía e inferencia mínima aún admiten `compose.commercial.identity-3c.yaml` (`HALLAZGO-CT-03`).
+- [`infrastructure/docker/compose.commercial.close-3c.yaml`](../../../../../infrastructure/docker/compose.commercial.close-3c.yaml): fija los `7` servicios Node en `lumaescommercial:3c-close-01` sin activar `LUMAES_IDENTITY_REVIEW`.
+- Arneses [`scripts/run-close-3c.ps1`](../../../../../scripts/run-close-3c.ps1), [`scripts/lab-close-3c.cjs`](../../../../../scripts/lab-close-3c.cjs) y [`scripts/lab-close-3c.yaml`](../../../../../scripts/lab-close-3c.yaml): verificados exclusivamente sintéticos (`SYNTHETIC_CLOSE=isolated`, redes internas `internal: true`, proyectos efímeros `lc3*`, cero contacto con Mercado Libre o `lumaescommercial`).

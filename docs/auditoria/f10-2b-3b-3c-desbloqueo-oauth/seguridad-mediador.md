@@ -1,0 +1,3 @@
+# Seguridad mediador
+
+egress.cjs conserva destino fijo api.mercadolibre.com, rutas exactas, bloqueo de redirección, comprobación de instalación y ventana SQL. guard_v3.sql consume como máximo un POST authorization_code y después un GET /users/me. El digest del bearer vive en memoria hasta 60 s como máximo. La comparación incluye ventana y ahora correlationId del flujo. Una pérdida del proceso invalida el vínculo. No hay rutas de refresh ni consulta operativa. La sesión se comprueba en el coordinador. El mediador confía en la correlación entregada por la API autenticada, no valida por sí mismo la sesión OWNER.

@@ -1,5 +1,34 @@
 # Seguridad desde el diseño
 
+## Auditoría independiente del cierre transaccional `F10.2B.3B.3C` · 2026-12-21
+
+- **Controles acreditados en PostgreSQL 18, mTLS real y Windows PowerShell 5.1:** atomicidad CTE `WITH claim` (`auth_windows.close_reason='flow:'||state`) en `oauth.cjs:278-288`; validación SQL de prefijo `correlationId` (`left(close_reason,29)='flow:'||$6`) en `egress.cjs:359` rechazando `NULL`/desajuste antes de incrementar `token_calls` o egresar (`window_denied`); bloqueo fail-closed de `CloseAuthWindow` y `EgressDown` ante trabajo `IN_FLIGHT`/`UNCERTAIN`/`UNRESOLVED`/SQL caído/`STOP` sin recrear contenedores (`BLOCKED_IDS_UNCHANGED`); exclusión Windows `Global\LumaesControl_<ProjectName>` entre proyectos con recuperación `AbandonedMutexException`; e invalidación de custodia tardía tras `STOP` (`generation+1`).
+- **Observaciones de seguridad registradas (`HALLAZGO-CT-01`..`04`):** `guard_v3.sql:48` y `admin.cjs:184` sobrescriben `close_reason` con `'ttl_expired'` en expiración intermedia (`UNCERTAIN_REQUIRES_REVIEW` fail-closed pero perdiendo unión `flow:`); rechazo pre-token post-reclamo (`token_calls=0`) clasifica como `UNRESOLVED` bloqueando cierre sin fuga de secretos; scripts `commercial-backup.ps1`/`commercial-provision.ps1` conservan referencias a `identity-3c.yaml` fuera de `commercial-control.ps1`. Ver [`hallazgos-seguridad.md`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/correccion-cierre-transaccional/auditoria-independiente/hallazgos-seguridad.md).
+
+## F10.2B.3B.3C · Cierre transaccional · 2026-12-21
+
+[Corrección focalizada](auditoria/f10-2b-3b-3c-desbloqueo-oauth/correccion-cierre-transaccional/resumen.md). Se bloquean transiciones Docker ante conciliación pendiente por ventana y flujo. 837 pruebas Vitest y siete recorridos adicionales. Aprobada con observaciones en laboratorio. Operación bloqueada, H-07 y revisión independiente pendientes. NO-GO comercial. Instalación detenida, sin vinculación acreditada.
+
+## Endurecimiento de candidata OAuth y simetría mTLS · 2026-12-21
+
+- **Paridad anti-degradación y simetría viva (`HALLAZGO-01`/`02`):** Todos los servicios Node comerciales del overlay [`compose.commercial.identity-3c.yaml`](../infrastructure/docker/compose.commercial.identity-3c.yaml) convergen en `lumaescommercial:3c-identity-remediacion-02` con `strict-classic` por defecto; la activación experimental requiere [`compose.commercial.identity-3c.review.yaml`](../infrastructure/docker/compose.commercial.identity-3c.review.yaml). Los scripts `.ps1` impiden mezclar `:2a` o degradar proyectos candidatos sin `-AllowLegacy2A` (prohibido si hay contenedores candidatos). `egress.cjs` verifica simetría pre-presupuesto SQL y expone `GET /__policy_status` bajo mTLS con `allowedPeerCn='api'`; `oauth.cjs` valida simetría pre-`begin()` y pre-canje.
+- **Rechazo JSON estricto, clasificación determinística y `--held` (`HALLAZGO-03`–`08`):** `common.cjs:parseStrictJson` rechaza claves duplicadas en raíz/anidadas y escapes Unicode conservando `user_id`/`id` `> 2^53`; `oauth.cjs` clasifica fallos de respuesta recibida como `rejected` conservando diagnóstico `scope` cifrado (`rekey` recifra todo `rejected` vigente y mantiene `restricted-rekey-disabled` para `held`); `scope-review.cjs --held` opera exclusivamente en CLI local sin imprimir credenciales ni Seller ID completo; `admin.cjs close-auth` concilia en vuelo sin invocar `EmergencyStop` y los timeouts cubren `8000` ms (`API→Egress`) / `17000` ms (`Web→API`) / `18500` ms (`Proxy`). Ver [`remediacion-final/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/remediacion-final/resumen.md).
+
+## Auditoría independiente de candidata de identidad restringida F10.2B.3B.3C · 2026-12-21
+
+- **Controles verificados en laboratorio:** canal mTLS multi-proceso (`allowedPeerCn='api'`, rechazo sin cert / CA no confiable / `CN` distinto / pérdida de vínculo tras reinicio de `egress`), presupuesto SQL `1+1` (`guard_v3.sql`), cotejo textual `> 2^53`, bloqueo de custodia tras `STOP` en vuelo, sobre `held` (`IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED`, `capabilities=[]`) sin consumidores operativos, bloqueo de `rekey` (`restricted-rekey-disabled`) y restauración segura en `Rehydrate` (`DESHABILITADO`, `stopped=true`).
+- **Hallazgos registrados sin corrección silenciosa:** `HALLAZGO-01` (overlay deja `migrate` en `:2a` sin protecciones 3C), `HALLAZGO-02` (ausencia de verificación cruzada de `LUMAES_IDENTITY_REVIEW` entre `api` y `egress`), `HALLAZGO-03` (`oauth.cjs:336` → `uncertain` sin diagnóstico), `HALLAZGO-04` (sin rechazo a claves JSON duplicadas), `HALLAZGO-05` (gramática estricta e HMAC irreversible `> 32` chars) y `HALLAZGO-06` (sin visor CLI para `held`). Ver [`hallazgos-seguridad.md`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/auditoria-independiente/hallazgos-seguridad.md).
+
+## F10.2B.3B.3C · Candidata de identidad restringida · 2026-12-21
+
+[Informe y evidencias](auditoria/f10-2b-3b-3c-desbloqueo-oauth/resumen.md). GO condicionado solo en laboratorio. Se validaron 831 pruebas y el recorrido 1+1 con Backup y Verify cerrados. La excepción está desactivada por defecto. Solo una revisión independiente y autorización expresa permitirían sustituir la exigencia de conocer cada scope antes de identificar al vendedor. Se conserva el NO-GO comercial. Se observaron siete contenedores comerciales detenidos, sin intervención.
+
+## Endurecimiento diagnóstico y custodia · Remediación F10.2B.3B.3C (2026-12-20)
+
+- **Diagnóstico OAuth (`scopes-3c-v1` en `scope-policy.cjs`):** exclusión segura con default `excluded = []`, redacción fail-closed ante parámetro no-arreglo, protección de secretos completos y fragmentos `>= 6` caracteres insensible a mayúsculas, minimización HMAC conservadora ante alta entropía/IDs/namespaces externos y clasificación estrictamente informativa en `summary()`, manteniendo invariante `validateOAuthScopes()` y compatibilidad de lectura con sobres `scopes-3a-v1`.
+- **Selección y rotación (`scope-review.cjs` y `admin.cjs rekey`):** recuperación diagnóstica ante rechazo posterior `scope=NULL` informando `latestRejection`, fallo cerrado ante corrupción (`diagnostic_corrupt`), aislamiento generacional y recifrado atómico en `REPEATABLE READ` de `flows.scope` vigentes conservando `until` y `flows.updated`.
+- **Custodia externa (`H-07`):** procedimiento privado documentado para separar `.box` (`D:\RespaldosLumaes\`), claves de recuperación y credenciales de túnel (`C:\Users\Conkers\.lumaes-custodia\`) fuera del equipo; permanece **pendiente** de ejecución y confirmación del propietario.
+
 ## Actualización vigente · Post-recuperación (2026-12-20)
 
 Controles verificados e incorporados sobre la base F3 hasta `F10.2B.3B.3B` y `F13.7.1A`:

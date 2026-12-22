@@ -1,0 +1,16 @@
+# Solo revisión e infraestructura coherente. No activa la política experimental.
+services:
+  provision:
+    image: lumaescommercial:3c-identity-remediacion-02
+  migrate:
+    image: lumaescommercial:3c-identity-remediacion-02
+  web:
+    image: lumaescommercial:3c-identity-remediacion-02
+  proxy:
+    image: lumaescommercial:3c-identity-remediacion-02
+  receiver:
+    image: lumaescommercial:3c-identity-remediacion-02
+  api:
+    image: lumaescommercial:3c-identity-remediacion-02
+  egress:
+    image: lumaescommercial:3c-identity-remediacion-02

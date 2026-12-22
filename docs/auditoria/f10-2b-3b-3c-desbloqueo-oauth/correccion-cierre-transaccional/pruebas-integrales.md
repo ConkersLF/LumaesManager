@@ -1,0 +1,5 @@
+# Pruebas integrales
+
+El proyecto efímero ejecuta el coordinador en un proceso Node del contenedor API y el mediador en otro contenedor, con createMediatedTransport, probeEgressPolicy, startMediatorProcess, mTLS y certificados sintéticos. El proveedor HTTPS local retrasa users/me 2,5 s. Se añade latencia antes de la escritura SQL, sin alterar los timeouts productivos. Son procesos de prueba con los módulos reales, no el panel web comercial ni el servidor HTTP de producción completo. El controlador Windows PowerShell 5.1 y Docker Compose sí son reales. El adaptador migrate carga la configuración sintética y llama a admin.cjs.
+
+Con 26 s adicionales se observó PREPARACION, bloqueo de cierre, detención y reapertura, preservando los tres IDs. Al persistir se repitió CloseAuthWindow y se comprobó el cierre. Con 2 s adicionales terminó dentro del sondeo. La base conservó tres custodias tras tres ventanas independientes con una reserva de cada clase por ventana. Backup y Verify pasaron. Rehydrate en otro PostgreSQL comprobó tres asociaciones exactas, capabilities vacías, DESHABILITADO y stopped=true. EgressDown se permitió tras conciliación.

@@ -1,0 +1,3 @@
+# Concurrencia y exclusion
+
+El mutex Global de Windows por proyecto se toma sin espera para las transiciones ordinarias y se libera en finally. Permanece durante las operaciones Docker, sin conservar una transacción SQL. El modo cerrado persistente y la ventana inactiva bloquean admisiones entre consulta y parada. Si el proceso termina, el siguiente operador vuelve a consultar. EmergencyStop no espera ese mutex y mantiene invalidación y avance de generación. No hay exclusión distribuida frente a otros hosts, Docker directo, versiones antiguas del controlador, SQL manual o pérdida de conexión mientras Docker procesa una orden. Tras un fallo comprobar IDs, SQL y modos antes de continuar.

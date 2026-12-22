@@ -1,0 +1,3 @@
+# Clasificacion scopes
+
+validateOAuthScopes exige read y offline_access y admite write. identityScope solo considera una extensión si el resultado estricto es scope_unexpected. Todos los elementos adicionales deben ajustarse a la gramática descriptiva de urn:ml con dos segmentos y nivel read-only o read-write. Rechaza opacos, variantes de caja, otros espacios de nombres, MP, admin y segmentos de pago reconocidos. No concede acceso al recurso nombrado. Una URN desconocida puede ser elegible para identificación aunque no haya permisos clásicos. Un identificador válido fuera de esa gramática queda pendiente y bloqueado.

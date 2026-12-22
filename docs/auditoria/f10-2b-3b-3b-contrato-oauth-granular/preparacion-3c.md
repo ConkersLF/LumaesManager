@@ -13,17 +13,20 @@ Se mantiene la [decisión NO-GO](decision-go-no-go.md). La revocación anterior 
 
 Distinguir configuración de la aplicación y permisos efectivamente concedidos. No deducir equivalencias de etiquetas del panel, prefijos, longitud ni conteos. Si llega evidencia, contrastarla con la [matriz funcional](matriz-permisos-endpoints.md), sin registrar credenciales ni respuestas OAuth completas. Documentar discrepancias y someter el contrato a revisión independiente antes de solicitar autorización para cambios. No iniciar otro consentimiento.
 
-## Comprobación local en PowerShell desde la raíz
+## Comprobación local en PowerShell desde la raíz *(comando corregido tras auditoría independiente `H-01`)*
 
-En una consola de pruebas independiente, con dependencias ya instaladas, ejecutar
+En una consola de pruebas independiente en Windows, con dependencias ya instaladas, ejecutar el subconjunto portable (`17` casos aprobados y `31` omitidos de `48`):
 
 ~~~powershell
 $env:APP_ENV='testing'
 $env:RESOURCE_ENV='testing'
 $env:ML_MODE='disabled'
-.
-ode_modules.binitest.cmd run apps/api/test/commercial-environment.test.ts -t 'F10.2B.3B.3C|clasifica sin habilitar|aísla el inventario|valida estrictamente scopes'
+
+.\node_modules\.bin\vitest.cmd run apps/api/test/commercial-environment.test.ts -t 'F10.2B.3B.3C|clasifica sin habilitar|aísla el inventario|valida estrictamente scopes'
 ~~~
+
+- **Subconjunto portable en Windows vs. suite completa POSIX:** El filtro `-t` ejecuta únicamente los `17` casos sin dependencias POSIX (`common.file`/`loadSecrets`), pasando directamente en Windows PowerShell (`45/48` en todo el archivo sin `-t`; los `3` restantes fallan en Win32 por `process.getuid is not a function` en `common.cjs:14`).
+- **Suite completa y regresión con PostgreSQL + Redis (`lumaaudit155` Linux):** Para acreditar los `48/48` casos de `commercial-environment.test.ts` junto con las comprobaciones POSIX reales y la base/cola de testing (`APP_ENV=testing`, `RESOURCE_ENV=testing`, `ML_MODE=disabled`), ejecutar Vitest dentro del contenedor Linux (`lumaaudit155`).
 
 [Suite comercial](../../../apps/api/test/commercial-environment.test.ts) con Vitest 4.1.12. Pasaron 17 casos y 31 quedaron fuera del filtro. Los ocho nuevos cubren dos inventarios diferentes con resumen idéntico de 375 caracteres, seis combinaciones rechazadas sin permisos parciales y la exclusión de nombres por coincidencia parcial. El diagnóstico distingue los inventarios originales, pero el resumen histórico no permite reconstruirlos.
 

@@ -1,0 +1,49 @@
+# Synthetic only. Project-scoped network and volume.
+x-lab: &lab
+  entrypoint: [node, /lab.cjs]
+  volumes: !override
+    - ${LAB_SCRIPT:?}:/lab.cjs:ro
+    - fixture:/labsecrets
+  networks: !override [lab]
+  environment:
+    SYNTHETIC_CLOSE: isolated
+    LUMAES_IDENTITY_REVIEW: candidate-3c
+    APP_ENV: commercial
+  healthcheck: !override
+    disable: true
+  depends_on: !reset {}
+services:
+  migrate:
+    <<: *lab
+    tmpfs: !override [/tmp]
+    cap_add: [CHOWN]
+  api:
+    <<: *lab
+    entrypoint: [node, -e, "setInterval(()=>{},60000)"]
+    command: []
+  egress:
+    <<: *lab
+    networks: !override
+      lab:
+        aliases: [egress-proc]
+    command: [egress-proc]
+  web:
+    <<: *lab
+    entrypoint: [node, -e, "setInterval(()=>{},60000)"]
+    command: []
+  mlfake:
+    <<: *lab
+    image: lumaescommercial:3c-close-01
+    command: [mlfake]
+  testdb:
+    image: ${LAB_POSTGRES:?}
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASS:?}
+      POSTGRES_DB: quarantine
+    networks:
+      lab:
+        aliases: [postgres]
+networks:
+  lab: {internal: true}
+volumes:
+  fixture: {}

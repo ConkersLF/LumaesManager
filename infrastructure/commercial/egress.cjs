@@ -4,8 +4,8 @@ const http = require('node:http');
 const net = require('node:net');
 const dns = require('node:dns');
 const crypto = require('node:crypto');
-const { check } = require('./common.cjs');
-const { validateOAuthScopes } = require('./scope-policy.cjs');
+const { check, parseStrictJson } = require('./common.cjs');
+const { identityScope, getPolicyDescriptor } = require('./scope-policy.cjs');
 
 const ORIGIN = 'https://api.mercadolibre.com';
 const DEFAULT_REDIRECT_URI = 'https://api.lumaes.store/auth/mercadolibre/callback';
@@ -261,6 +261,7 @@ function createMediator(config = {}) {
     expectedRedirectUri = DEFAULT_REDIRECT_URI,
     enforceWindowDb = false,
     bindUserToken = true,
+    requirePolicySync = false,
     getGrant = () => ({ mode: 'PREPARACION', generation: 0, expires: 0 }),
     transport = null,
     resolver = dns.promises.lookup,
@@ -301,6 +302,25 @@ function createMediator(config = {}) {
         strictPkce: Boolean(enforceWindowDb),
       });
       if (attempt !== 1) throw Object.assign(Error('egress_denied'), { blockReason: 'retry_denied' });
+      const egressPolicy = getPolicyDescriptor();
+      if (!egressPolicy.rawReviewValid || meta.apiReviewValid === false) {
+        const err = Error('egress_denied');
+        err.blockReason = 'policy_config_invalid';
+        throw err;
+      }
+      if (requirePolicySync && (typeof meta.apiPolicyMode !== 'string' || typeof meta.apiScopePolicyVersion !== 'string')) {
+        const err = Error('egress_denied');
+        err.blockReason = 'policy_sync_required';
+        throw err;
+      }
+      if (
+        (meta.apiPolicyMode !== undefined && meta.apiPolicyMode !== egressPolicy.policyMode) ||
+        (meta.apiScopePolicyVersion !== undefined && meta.apiScopePolicyVersion !== egressPolicy.scopePolicyVersion)
+      ) {
+        const err = Error('egress_denied');
+        err.blockReason = 'policy_mismatch';
+        throw err;
+      }
       const safeHeaders = buildSafeUpstreamHeaders(plan, opts.headers);
       const bindKey = enforceWindowDb ? String(meta.windowId || '') : '__default__';
       if (bindUserToken && plan.operation === 'users_me') {
@@ -308,7 +328,7 @@ function createMediator(config = {}) {
         const bearerHash = crypto.createHash('sha256').update(bearer, 'utf8').digest();
         const bound = boundTokens.get(bindKey);
         boundTokens.delete(bindKey);
-        if (!bound || bound.expiresAt <= Date.now() || !crypto.timingSafeEqual(bearerHash, bound.hash)) {
+        if (!bound || (enforceWindowDb && bound.flow !== correlationId) || bound.expiresAt <= Date.now() || !crypto.timingSafeEqual(bearerHash, bound.hash)) {
           const err = Error('egress_denied');
           err.blockReason = 'token_binding_mismatch';
           throw err;
@@ -336,12 +356,12 @@ function createMediator(config = {}) {
           }
           let checkWin;
           try {
-            checkWin = await db.query('SELECT allowed, block_reason FROM consume_egress_call($1,$2,$3,$4,$5)', [
+            checkWin = await db.query(`SELECT allowed, block_reason FROM consume_egress_call($1,$2,$3,$4,$5) WHERE EXISTS (SELECT 1 FROM auth_windows WHERE window_id=$1 AND left(close_reason,29)='flow:'||$6)`, [
               meta.windowId,
               plan.operation,
               installationId,
               inst.generation,
-              expectedSeller || inst.seller,
+              expectedSeller || inst.seller, correlationId,
             ]);
           } catch {
             const err = Error('egress_denied');
@@ -370,7 +390,14 @@ function createMediator(config = {}) {
           signal: opts.signal || AbortSignal.timeout(3000),
           body: opts.body,
           headers: safeHeaders,
-        }, { correlationId, attempt, windowId: meta.windowId });
+        }, {
+          correlationId,
+          attempt,
+          windowId: meta.windowId,
+          apiPolicyMode: meta.apiPolicyMode,
+          apiScopePolicyVersion: meta.apiScopePolicyVersion,
+          apiReviewValid: meta.apiReviewValid,
+        });
       } else {
         const urlObj = new URL(plan.url);
         const bodyText = opts.body ? opts.body.toString() : null;
@@ -464,10 +491,10 @@ function createMediator(config = {}) {
       const rawBodyText = await res.text();
       if (bindUserToken && plan.operation === 'oauth_exchange' && res.status === 200) {
         try {
-          const parsedToken = JSON.parse(rawBodyText, (k, v, context) =>
-            k === 'user_id' && typeof v === 'number' ? context.source : v);
+          const parsedToken = parseStrictJson(rawBodyText, ['user_id']);
+
           if (enforceWindowDb) {
-            check(validateOAuthScopes(parsedToken.scope).ok && parsedToken.user_id === expectedSeller &&
+            check(identityScope(parsedToken.scope).ok && parsedToken.user_id === expectedSeller &&
               parsedToken.token_type?.toLowerCase() === 'bearer' &&
               typeof parsedToken.refresh_token === 'string' && /^[!-~]{1,4096}$/.test(parsedToken.refresh_token) &&
               parsedToken.refresh_token !== parsedToken.access_token &&
@@ -475,6 +502,7 @@ function createMediator(config = {}) {
           }
           if (parsedToken && typeof parsedToken.access_token === 'string' && /^[!-~]{1,4096}$/.test(parsedToken.access_token)) {
             boundTokens.set(bindKey, {
+              flow: correlationId,
               hash: crypto.createHash('sha256').update(parsedToken.access_token, 'utf8').digest(),
               expiresAt: Date.now() + (enforceWindowDb ? Math.min(60000, parsedToken.expires_in * 1000 - (performance.now() - start)) : 60000),
             });
@@ -548,6 +576,10 @@ function startMediatorProcess(mediator, options = {}) {
         const peer = req.socket.getPeerCertificate?.();
         if (!peer || peer.subject?.CN !== allowedPeerCn) return respond(401, { error: 'peer_denied' });
       }
+      if (req.method === 'GET' && req.url === '/__policy_status') {
+        const desc = getPolicyDescriptor();
+        return respond(desc.rawReviewValid ? 200 : 409, { ok: desc.rawReviewValid, ...desc });
+      }
       if (req.method !== 'POST' || req.url !== '/mediate') return respond(404, { error: 'not_found' });
       const parts = [];
       let total = 0;
@@ -556,7 +588,7 @@ function startMediatorProcess(mediator, options = {}) {
         if (total > 32768) return respond(413, { error: 'oversize' });
         parts.push(chunk);
       }
-      const payload = JSON.parse(Buffer.concat(parts).toString('utf8'));
+      const payload = parseStrictJson(Buffer.concat(parts).toString('utf8'));
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         return respond(400, { error: 'invalid_request' });
       }
@@ -568,6 +600,9 @@ function startMediatorProcess(mediator, options = {}) {
         correlationId: payload.correlationId,
         attempt: payload.attempt,
         windowId: payload.windowId,
+        apiPolicyMode: payload.apiPolicyMode,
+        apiScopePolicyVersion: payload.apiScopePolicyVersion,
+        apiReviewValid: payload.apiReviewValid,
       });
       const bodyText = await upstream.text();
       return respond(200, {
