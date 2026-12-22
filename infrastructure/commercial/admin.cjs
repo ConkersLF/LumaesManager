@@ -79,6 +79,7 @@ async function admin(b, cmd) {
   const rehydrating = cmd === 'rehydrate';
   const rekeying = cmd === 'rekey';
   const openingAuth = cmd === 'open-auth';
+  const updatingSeller = cmd === 'update-seller';
   let input;
   let restored;
   let database = 'quarantine';
@@ -127,7 +128,7 @@ async function admin(b, cmd) {
   } else if (rekeying) {
     input = readStdinJson();
     validateRing(input.ring, b.pkce);
-  } else if (openingAuth) {
+  } else if (openingAuth || updatingSeller) {
     input = readStdinJson();
   }
 
@@ -173,6 +174,55 @@ async function admin(b, cmd) {
       const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
       check(i.id === b.id && !i.stopped && i.mode === 'PREPARACION', 'EGRESS_STOP_BLOCKED');
       console.log(JSON.stringify({mode:i.mode,generation:i.generation,...await reconciliation(q,i)}));
+    } else if (updatingSeller) {
+      check(input && typeof input === 'object' && !Array.isArray(input), 'invalid_seller_input');
+      check(typeof input.seller === 'string' && /^[1-9]\d{0,19}$/.test(input.seller), 'invalid_seller');
+      check(!b.lab && b.app === '1932960715884204', 'commercial_only');
+      check(input.seller !== b.app, 'seller_matches_app');
+      check(input.seller === b.seller, 'config_seller_mismatch');
+      const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
+      check(
+        i &&
+          i.id === b.id &&
+          !i.lab &&
+          i.app === b.app &&
+          !i.stopped &&
+          i.mode === 'PREPARACION' &&
+          isRecognizedChecksum(i.checksum),
+        'update_seller_blocked',
+      );
+      const hasAw = (await q("SELECT to_regclass('public.auth_windows') IS NOT NULL AS ok"))[0]?.ok;
+      if (hasAw) {
+        const aw = (await q('SELECT count(*)::int AS c FROM auth_windows'))[0];
+        check(aw.c === 0, 'auth_windows_exist');
+      }
+      const fl = (
+        await q(
+          "SELECT count(*)::int AS c FROM flows WHERE tokens IS NOT NULL OR status IN ('pending','returned','exchanging','uncertain')",
+        )
+      )[0];
+      check(fl.c === 0, 'flows_block_seller_update');
+      const changed = i.seller !== input.seller;
+      if (changed) {
+        await q('UPDATE installation SET seller=$1', [input.seller]);
+        await q("INSERT INTO journal(category,generation,reason) VALUES('rekey',$1,$2)", [
+          i.generation,
+          'seller_updated',
+        ]);
+      }
+      const updated = (await q('SELECT id,app,seller,mode,generation,stopped FROM installation'))[0];
+      check(updated && updated.seller === input.seller, 'seller_update_verify_failed');
+      console.log(
+        JSON.stringify({
+          ok: true,
+          changed,
+          id: updated.id,
+          app: updated.app,
+          seller: updated.seller,
+          mode: updated.mode,
+          generation: updated.generation,
+        }),
+      );
     } else if (openingAuth) {
       const i = (await q('SELECT * FROM installation FOR UPDATE'))[0];
       check(i.id === b.id && !i.stopped && i.mode === 'PREPARACION', 'open_auth_blocked');

@@ -14,3 +14,4 @@ services:
     image: lumaescommercial:3c-identity-remediacion-02
   egress:
     image: lumaescommercial:3c-identity-remediacion-02
+    profiles: [egress]

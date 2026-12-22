@@ -8,10 +8,116 @@ function readStdinJson() {
   return JSON.parse(fs.readFileSync(0, 'utf8').replace(/^\uFEFF/, ''));
 }
 
-function readOwnedFile(p, expectedUid) {
+function readOwnedFile(p, expectedUid, opts = {}) {
   const st = fs.lstatSync(p);
-  check(st.isFile() && st.uid === expectedUid && st.nlink === 1 && !(st.mode & 0o077) && st.size > 0 && st.size <= 65536);
+  const strictPosix = opts.strictPosix !== false;
+  check(
+    st.isFile() &&
+      !st.isSymbolicLink() &&
+      st.nlink === 1 &&
+      st.size > 0 &&
+      st.size <= 65536 &&
+      (!strictPosix || (st.uid === expectedUid && st.gid === expectedUid && !(st.mode & 0o077))),
+  );
   return fs.readFileSync(p, 'utf8');
+}
+
+const COMMERCIAL_APP_ID = '1932960715884204';
+const SELLER_ROLES = ['admin', 'api', 'web', 'proxy', 'receiver'];
+
+function readSellerConfigs(root = '/keys', opts = {}) {
+  const strictPosix = opts.strictPosix !== false;
+  check(!fs.existsSync(root + '/egress/config') && !fs.existsSync(root + '/api/egress'));
+  const entries = [];
+  let ref = null;
+  for (const role of SELLER_ROLES) {
+    const filePath = root + '/' + role + '/config';
+    const raw = readOwnedFile(filePath, 1000, { strictPosix });
+    if (strictPosix) {
+      const st = fs.lstatSync(filePath);
+      check((st.mode & 0o7777) === 0o400);
+    }
+    const cfg = JSON.parse(raw);
+    check(cfg && typeof cfg === 'object' && !Array.isArray(cfg));
+    check(
+      cfg.version === 1 &&
+        typeof cfg.id === 'string' &&
+        /^[0-9a-f-]{36}$/.test(cfg.id) &&
+        cfg.lab === false &&
+        cfg.app === COMMERCIAL_APP_ID &&
+        typeof cfg.seller === 'string' &&
+        /^[1-9]\d{0,19}$/.test(cfg.seller),
+    );
+    if (role !== 'admin') check(cfg.role === role);
+    if (!ref) {
+      ref = cfg;
+    } else {
+      check(
+        cfg.version === ref.version &&
+          cfg.id === ref.id &&
+          cfg.lab === ref.lab &&
+          cfg.app === ref.app &&
+          cfg.seller === ref.seller,
+      );
+    }
+    entries.push({ role, filePath, cfg });
+  }
+  return entries;
+}
+
+function runCheckSeller(root = '/keys', opts = {}) {
+  const entries = readSellerConfigs(root, opts);
+  const ref = entries[0].cfg;
+  check(ref.seller !== ref.app);
+  const result = {
+    ok: true,
+    id: ref.id,
+    app: ref.app,
+    seller: ref.seller,
+    client_deferred: Boolean(ref.client_deferred),
+  };
+  if (!opts.quiet) console.log(JSON.stringify(result));
+  return result;
+}
+
+function runSetSeller(inputOverride, root = '/keys', opts = {}) {
+  const strictPosix = opts.strictPosix !== false;
+  const input = inputOverride !== undefined ? inputOverride : readStdinJson();
+  check(input && typeof input === 'object' && !Array.isArray(input));
+  check(typeof input.seller === 'string' && /^[1-9]\d{0,19}$/.test(input.seller));
+  const entries = readSellerConfigs(root, { strictPosix });
+  const ref = entries[0].cfg;
+  check(input.seller !== ref.app);
+  const changed = entries.some(e => e.cfg.seller !== input.seller);
+  if (changed) {
+    const staged = [];
+    try {
+      for (const entry of entries) {
+        const nextCfg = { ...entry.cfg, seller: input.seller };
+        const tmpPath = entry.filePath + '.tmp.' + process.pid;
+        fs.writeFileSync(tmpPath, JSON.stringify(nextCfg), { flag: 'wx', mode: 0o400 });
+        if (strictPosix) fs.chownSync(tmpPath, 1000, 1000);
+        const verifyParsed = JSON.parse(fs.readFileSync(tmpPath, 'utf8'));
+        check(verifyParsed.seller === input.seller && verifyParsed.id === ref.id);
+        staged.push({ tmpPath, destPath: entry.filePath });
+      }
+      for (const item of staged) {
+        fs.renameSync(item.tmpPath, item.destPath);
+        if (strictPosix) fs.chmodSync(item.destPath, 0o400);
+      }
+    } finally {
+      for (const role of SELLER_ROLES) {
+        const leftover = root + '/' + role + '/config.tmp.' + process.pid;
+        try {
+          if (fs.existsSync(leftover)) fs.unlinkSync(leftover);
+        } catch {}
+      }
+    }
+  }
+  const verified = runCheckSeller(root, { strictPosix, quiet: true });
+  const out = { ...verified, changed };
+  if (!opts.quiet) console.log(JSON.stringify(out));
+  return out;
 }
 
 function runSetClient() {
@@ -168,6 +274,8 @@ function run() {
   const modeArg = process.argv[2];
   if (modeArg === 'set-client') return runSetClient();
   if (modeArg === 'check-client') return runCheckClient();
+  if (modeArg === 'set-seller') return runSetSeller();
+  if (modeArg === 'check-seller') return runCheckSeller();
   if (modeArg === 'check-egress') return runCheckEgress();
   if (modeArg === 'add-egress') return runAddEgress();
   if (modeArg === 'set-tunnel') return runSetTunnel();
@@ -220,11 +328,12 @@ function run() {
     }
     check(typeof input.owner === 'string' && input.owner.length >= 20);
     check(typeof input.seller === 'string' && /^[1-9]\d{0,19}$/.test(input.seller));
+    if (!lab) check(input.seller !== COMMERCIAL_APP_ID);
     base = {
       version: 1,
       id: crypto.randomUUID(),
       lab,
-      app: lab ? '7007' : '1932960715884204',
+      app: lab ? '7007' : COMMERCIAL_APP_ID,
       seller: input.seller,
     };
   }
@@ -353,9 +462,17 @@ function run() {
   if (base.lab && !restoring) write('admin/trial', input.owner);
 }
 
-try {
-  run();
-} catch {
-  console.error('Installation refused');
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    run();
+  } catch {
+    console.error('Installation refused');
+    process.exitCode = 1;
+  }
 }
+
+module.exports = {
+  readSellerConfigs,
+  runCheckSeller,
+  runSetSeller,
+};

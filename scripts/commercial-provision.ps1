@@ -1,9 +1,10 @@
 # Aprovisionamiento privado e interactivo del entorno comercial Lumaes Manager (Windows + Docker Desktop).
 # Nunca pasa secretos por argumentos CLI, variables de entorno ni archivos versionados: usa unicamente stdin en memoria.
 param(
-  [ValidateSet('Provision', 'VerifyProvision', 'InstallTunnelJson', 'InstallClientSecret', 'VerifyClientSecret', 'AddEgress', 'VerifyEgress', 'Status')]
+  [ValidateSet('Provision', 'VerifyProvision', 'UpdateSeller', 'InstallTunnelJson', 'InstallClientSecret', 'VerifyClientSecret', 'AddEgress', 'VerifyEgress', 'Status')]
   [string]$Action = 'Provision',
   [string]$ProjectName = 'lumaescommercial',
+  [string]$SellerId = '',
   [string]$TunnelJsonPath = '',
   [switch]$ReplaceTunnelJson,
   [bool]$WithWindowsSubnets = $true,
@@ -70,7 +71,7 @@ function Resolve-ProvisionCompositionParity {
       throw 'Degradacion prohibida: existen contenedores candidatos 3c y no puedes ejecutar herramientas 2A sobre este proyecto.'
     }
     if (-not $AllowLegacy2A) {
-      throw 'Overlay candidato requerido: falta -ExtraComposeFiles con compose.commercial.identity-3c.yaml (usa -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
+      throw 'Overlay candidato requerido: falta -ExtraComposeFiles con compose.commercial.close-3c.yaml (usa -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
     }
   }
   return $resolvedImg
@@ -141,6 +142,95 @@ function Test-SecretVolumePermissions {
 
 if ($Action -eq 'VerifyProvision') {
   Test-SecretVolumePermissions -Mode closed
+  exit 0
+}
+
+if ($Action -eq 'UpdateSeller') {
+  $resolvedImg = Resolve-ProvisionCompositionParity
+  if ($resolvedImg -cne 'lumaescommercial:3c-close-02') {
+    throw 'Se requiere la imagen candidata lumaescommercial:3c-close-02 para UpdateSeller.'
+  }
+
+  $targetSeller = if ([string]::IsNullOrWhiteSpace($SellerId)) {
+    Read-Host 'Nuevo Expected Seller ID de Mercado Libre (solo digitos)'
+  } else {
+    $SellerId.Trim()
+  }
+  if ($targetSeller -notmatch '^[1-9]\d{0,19}$' -or $targetSeller -ceq '1932960715884204') {
+    throw 'Seller ID invalido o coincide con APP ID (1932960715884204).'
+  }
+
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $null = & docker volume inspect ($ProjectName + '_egresskey') 2>$null
+    $hasEgressVol = ($LASTEXITCODE -eq 0)
+    $egressIds = @(& docker ps -a --filter "label=com.docker.compose.project=$ProjectName" --filter 'label=com.docker.compose.service=egress' --format '{{.ID}}' 2>$null)
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  if ($hasEgressVol) {
+    throw 'Egress ya aprovisionado: UpdateSeller solo esta soportado antes de AddEgress.'
+  }
+  if ($egressIds.Count -gt 0 -and -not [string]::IsNullOrWhiteSpace(($egressIds -join ''))) {
+    throw 'Contenedor egress residual detectado: retira el contenedor huerfano antes de UpdateSeller.'
+  }
+
+  foreach ($volKey in @('pgdata', 'pgkey', 'rediskey', 'admin', 'webkey', 'proxykey', 'apikey', 'receiverkey', 'tunnelkey')) {
+    $volName = $ProjectName + '_' + $volKey
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $volJson = & docker volume inspect --format '{{json .Labels}}' $volName 2>$null } finally { $ErrorActionPreference = $prevEap }
+    if ($LASTEXITCODE -ne 0 -or -not $volJson) { throw "Missing volume $volKey. No changes made." }
+    $volLabels = $volJson | ConvertFrom-Json
+    if ($volLabels.'com.docker.compose.project' -cne $ProjectName -or $volLabels.'com.docker.compose.volume' -cne $volKey) {
+      throw "Volume binding mismatch: $volKey"
+    }
+  }
+
+  $active = @(& docker ps --filter "label=com.docker.compose.project=$ProjectName" --format '{{.ID}}')
+  if ($LASTEXITCODE -ne 0 -or $active.Count -ne 1) {
+    throw 'UpdateSeller requiere unicamente PostgreSQL comercial activo (deten redis/api/web/proxy/receiver/connector antes de actualizar config).'
+  }
+  $pg = $active[0]
+  $pgLabels = & docker inspect --format '{{json .Config.Labels}}' $pg | ConvertFrom-Json
+  if ($LASTEXITCODE -ne 0 -or $pgLabels.'com.docker.compose.service' -cne 'postgres') {
+    throw 'PostgreSQL comercial no identificado.'
+  }
+  $pgHealth = & docker inspect --format '{{.State.Health.Status}}' $pg
+  if ($LASTEXITCODE -ne 0 -or $pgHealth -ne 'healthy') {
+    throw 'PostgreSQL comercial no saludable.'
+  }
+  $pgPorts = & docker port $pg
+  if ($LASTEXITCODE -ne 0 -or $pgPorts) {
+    throw 'Puertos host inesperados o fallo de inspeccion en PostgreSQL.'
+  }
+
+  $drainRaw = '{}' | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'drain-status'))
+  if ($LASTEXITCODE -ne 0) { throw 'No se pudo verificar estado cerrado de PostgreSQL antes de UpdateSeller.' }
+  $drain = ($drainRaw | Select-Object -Last 1) | ConvertFrom-Json
+  if ($drain.mode -cne 'PREPARACION' -or $drain.state -cne 'CLOSED_AND_RECONCILED' -or $drain.pendingReconciliation -ne $false) {
+    throw "UpdateSeller bloqueado por conciliacion pendiente o modo inesperado ($($drain.mode)/$($drain.state))."
+  }
+
+  $payload = (@{ seller = $targetSeller } | ConvertTo-Json -Compress)
+  $volOut = $payload | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'set-seller'))
+  if ($LASTEXITCODE -ne 0) { throw 'Actualizacion de Seller ID en volumenes de configuracion rechazada.' }
+
+  $dbOut = $payload | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'update-seller'))
+  if ($LASTEXITCODE -ne 0) { throw 'Actualizacion de Seller ID en PostgreSQL rechazada.' }
+  $dbObj = ($dbOut | Select-Object -Last 1) | ConvertFrom-Json
+  if (-not $dbObj.ok -or $dbObj.seller -cne $targetSeller) { throw 'Verificacion de update-seller en PostgreSQL no coincide.' }
+
+  $chkOut = & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', '--entrypoint', 'node', 'provision', '/workspace/commercial/provision.cjs', 'check-seller'))
+  if ($LASTEXITCODE -ne 0) { throw 'Verificacion check-seller de volumenes fallo.' }
+  $chkObj = ($chkOut | Select-Object -Last 1) | ConvertFrom-Json
+  if (-not $chkObj.ok -or $chkObj.seller -cne $targetSeller) { throw 'Verificacion check-seller no coincide con el Seller ID objetivo.' }
+
+  $drainAfterRaw = '{}' | & docker @($composeArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'drain-status'))
+  if ($LASTEXITCODE -ne 0) { throw 'Verificacion drain-status posterior a UpdateSeller fallo.' }
+
+  Write-Host ("Seller ID actualizado y verificado en 5 config y PostgreSQL: seller=$($dbObj.seller) mode=$($dbObj.mode) gen=$($dbObj.generation)") -ForegroundColor Green
   exit 0
 }
 
@@ -221,7 +311,7 @@ if ($Action -eq 'InstallTunnelJson') {
 # Provision inicial interativo (por defecto difiere Client Secret real hasta F10.2B.3).
 $null = Resolve-ProvisionCompositionParity
 $seller = Read-Host 'Expected Seller ID de Mercado Libre (solo digitos)'
-if ($seller -notmatch '^[1-9]\d{0,19}$') { throw 'Seller ID invalido.' }
+if ($seller -notmatch '^[1-9]\d{0,19}$' -or $seller -ceq '1932960715884204') { throw 'Seller ID invalido o coincide con APP ID.' }
 
 $s1 = Read-Host 'Nueva contrasena OWNER (minimo 20 caracteres, sin eco)' -AsSecureString
 $s2 = Read-Host 'Confirma contrasena OWNER' -AsSecureString

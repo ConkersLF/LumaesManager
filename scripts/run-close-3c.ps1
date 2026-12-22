@@ -167,7 +167,7 @@ docker run -d --pull=never --name "$net2-pg" --network $net2 --network-alias pos
 if($LASTEXITCODE){throw 'restore DB'}
 try {
  Start-Sleep 5
- docker run --rm --pull=never --network $net2 -v "${project}_fixture:/labsecrets:ro" -v "${env:LAB_SCRIPT}:/lab.cjs:ro" -e SYNTHETIC_CLOSE=isolated -e POSTGRES_PASSWORD lumaescommercial:3c-close-01 node /lab.cjs restore
+ docker run --rm --pull=never --network $net2 -v "${project}_fixture:/labsecrets:ro" -v "${env:LAB_SCRIPT}:/lab.cjs:ro" -e SYNTHETIC_CLOSE=isolated -e POSTGRES_PASSWORD lumaescommercial:3c-close-02 node /lab.cjs restore
  if($LASTEXITCODE){throw 'rehydrate'}
 } finally { docker stop "$net2-pg"; $env:POSTGRES_PASSWORD=$null }
 Control EgressDown

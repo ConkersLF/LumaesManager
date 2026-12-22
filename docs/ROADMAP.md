@@ -1,5 +1,13 @@
 # Roadmap y puertas de fase
 
+## Corrección de Seller ID y Etapa 1 completada (`F10.2B.3B.3C`) · 2026-12-22
+
+- Resuelto `HALLAZGO-OP-01` (`profiles: [egress]`), corregido `installation.seller` y los `5` archivos `config` a `'663071879'` mediante el nuevo procedimiento soportado `UpdateSeller`, promovida la infraestructura base + túnel comercial a **`lumaescommercial:3c-close-02`** (`sha256:4d02c69b...`, **`Up` → `VerifyClosed` → `TunnelUp` → `VerifyClosed` todos `rc=0`**) y alineado `CT-03`. Verificados `13/13` POSIX, `19/19` Vitest `3c` + `17/17` portables, `typecheck=0`, `lint=0`, `run-close-3c.ps1 -Fault None` (`rc=0`) y laboratorio sintético `UpdateSeller`. Decisiones: **Etapa 1 `COMPLETADA` (`PREPARACION`)** · **Etapa 2 `PENDIENTE DE AUTORIZACIÓN`** · **`NO-GO COMERCIAL`** (`F10.2B.3B.4`, `F10.2B.4` y `F13.3` bloqueadas).
+
+## Reanudación de recuperación comercial `F10.2B.3B.3C` (parcial detenido) · 2026-12-21
+
+- Ejecutada Etapa 1 parcial bajo autorización del propietario ([`preparacion-operativa-definitiva/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/preparacion-operativa-definitiva/resumen.md)): commit local `110c427`, `postgres-1` recuperado sano (`PREPARACION`, `gen=1`, `0` flows/tokens, `drain-status rc=0`), nuevo respaldo verificado `lumaescommercial-prep-20261221-recup.box` y servicios `redis`/`receiver`/`api`/`web`/`proxy` saludables en `:3c-close-01` (`VerifyClosed rc=0`), detenido antes de `TunnelUp` y Etapa 2 por `HALLAZGO-OP-01` (`egress` sin `profiles: [egress]` en `compose.commercial.close-3c.yaml` causando `Up rc=1` y stub `egress-1 Exited 0`). Decisiones: **Recuperación `PARCIAL`** · **Preparación 3er intento `BLOQUEADA`** · **`NO-GO COMERCIAL`** (`F10.2B.3B.4`, `F10.2B.4` y `F13.3` sin iniciar).
+
 ## Auditoría independiente del cierre transaccional `F10.2B.3B.3C` · 2026-12-21
 
 - Concluida revisión independiente del cierre transaccional sin modificar código comercial ([`auditoria-independiente/`](auditoria/f10-2b-3b-3c-desbloqueo-oauth/correccion-cierre-transaccional/auditoria-independiente/resumen.md)): **Auditoría técnica `APROBADA CON OBSERVACIONES`** · **Continuidad operativa `LISTA PARA RECUPERACIÓN OPERATIVA CON AUTORIZACIÓN`** · **`NO-GO COMERCIAL`**. Acreditados `lumaescommercial:3c-close-01` (`sha256:05f0b7...`), `7/7` recorridos `run-close-3c.ps1`, `10/10` sondas PostgreSQL 18, `4/4` sondas PowerShell 5.1 y `18/18` Vitest focalizadas (`oauth-close-audit-3c.test.ts` + suites previas; `typecheck=0`, `lint=0`). Quedan documentados `HALLAZGO-CT-01`..`04` sin impedimentos técnicos para recuperación controlada de `lumaescommercial` en `PREPARACION` bajo autorización expresa del propietario y confirmación `H-07`; permanecen bloqueadas `F10.2B.3B.4`, `F10.2B.4` y `F13.3`.

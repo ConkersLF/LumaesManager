@@ -364,22 +364,106 @@ describe('F10.2B.3B.3C · auditoría independiente cierre transaccional y concil
     }
   });
 
-  it('Sección 20: verifica compose.commercial.close-3c.yaml sin activación automática y documenta deriva menor en scripts auxiliares', () => {
+  it('Sección 20: verifica compose.commercial.close-3c.yaml sin activación automática, perfil egress explícito y paridad CT-03', () => {
     const closeYaml = readFileSync(join(repoRoot, 'infrastructure/docker/compose.commercial.close-3c.yaml'), 'utf8');
+    const identityYaml = readFileSync(join(repoRoot, 'infrastructure/docker/compose.commercial.identity-3c.yaml'), 'utf8');
     for (const svc of ['provision', 'migrate', 'web', 'proxy', 'receiver', 'api', 'egress']) {
       expect(closeYaml).toContain(svc + ':');
     }
-    expect(closeYaml).toContain('lumaescommercial:3c-close-01');
+    expect(closeYaml).toContain('lumaescommercial:3c-close-02');
+    expect(closeYaml).toMatch(/egress:\r?\n\s+image: lumaescommercial:3c-close-02\r?\n\s+profiles: \[egress\]/);
+    expect(identityYaml).toMatch(/egress:\r?\n\s+image: lumaescommercial:3c-identity-remediacion-02\r?\n\s+profiles: \[egress\]/);
     expect(closeYaml).not.toContain('LUMAES_IDENTITY_REVIEW');
 
     const ctrlPs1 = readFileSync(join(repoRoot, 'scripts/commercial-control.ps1'), 'utf8');
     const bkpPs1 = readFileSync(join(repoRoot, 'scripts/commercial-backup.ps1'), 'utf8');
     const provPs1 = readFileSync(join(repoRoot, 'scripts/commercial-provision.ps1'), 'utf8');
+    const serverCjs = readFileSync(join(repoRoot, 'infrastructure/commercial/server.cjs'), 'utf8');
 
-    expect(ctrlPs1).toContain("if ($parity.Image -cne 'lumaescommercial:3c-close-01')");
+    expect(ctrlPs1).toContain("if ($parity.Image -cne 'lumaescommercial:3c-close-02')");
     expect(ctrlPs1).toContain("if ($Action -ne 'CloseAuthWindow') { Assert-Drained (Read-DrainReport 'drain-status') }");
-    // Hallazgo documental de paridad: mensajes/scripts auxiliares aún aceptan identity-3c.yaml (:3c-identity-remediacion-02)
-    expect(bkpPs1).toContain('compose.commercial.identity-3c.yaml');
-    expect(provPs1).toContain('compose.commercial.identity-3c.yaml');
+    expect(ctrlPs1).toContain('compose.commercial.close-3c.yaml');
+    expect(bkpPs1).toContain('compose.commercial.close-3c.yaml');
+    expect(provPs1).toContain('compose.commercial.close-3c.yaml');
+    expect(provPs1).toContain("'UpdateSeller'");
+    expect(serverCjs).toContain("'update-seller'");
+  });
+
+  it('UpdateSeller / set-seller: actualiza las 5 configs comerciales preservando marker/id/vault_kid y rechaza APP ID o egress', () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = req('node:fs') as typeof import('node:fs');
+    const { tmpdir } = req('node:os') as typeof import('node:os');
+    const provision = req(join(repoRoot, 'infrastructure/commercial/provision.cjs')) as {
+      runSetSeller: (input: { seller: string }, root: string, opts: { strictPosix?: boolean; quiet?: boolean }) => {
+        ok: boolean;
+        changed: boolean;
+        id: string;
+        app: string;
+        seller: string;
+        client_deferred: boolean;
+      };
+      runCheckSeller: (root: string, opts: { strictPosix?: boolean; quiet?: boolean }) => {
+        ok: boolean;
+        id: string;
+        app: string;
+        seller: string;
+      };
+    };
+
+    const dir = mkdtempSync(join(tmpdir(), 'lumaes-seller-'));
+    const installId = randomUUID();
+    const baseCfg = {
+      version: 1,
+      id: installId,
+      lab: false,
+      app: '1932960715884204',
+      seller: '1932960715884204',
+    };
+    try {
+      for (const role of ['admin', 'api', 'web', 'proxy', 'receiver']) {
+        mkdirSync(join(dir, role));
+      }
+      writeFileSync(
+        join(dir, 'admin/config'),
+        JSON.stringify({ ...baseCfg, marker: 'm-fixed', vault_kid: 'k1', client_deferred: true }),
+      );
+      writeFileSync(
+        join(dir, 'api/config'),
+        JSON.stringify({ ...baseCfg, role: 'api', vault_kid: 'k1', client_deferred: true }),
+      );
+      writeFileSync(join(dir, 'web/config'), JSON.stringify({ ...baseCfg, role: 'web' }));
+      writeFileSync(join(dir, 'proxy/config'), JSON.stringify({ ...baseCfg, role: 'proxy' }));
+      writeFileSync(join(dir, 'receiver/config'), JSON.stringify({ ...baseCfg, role: 'receiver' }));
+
+      // No acepta Seller igual a APP ID ni formatos inválidos
+      expect(() => provision.runSetSeller({ seller: '1932960715884204' }, dir, { strictPosix: false, quiet: true })).toThrow();
+      expect(() => provision.runSetSeller({ seller: '01234' }, dir, { strictPosix: false, quiet: true })).toThrow();
+      expect(() => provision.runCheckSeller(dir, { strictPosix: false, quiet: true })).toThrow();
+
+      // Actualiza las 5 configs a Seller ID real e idempotente en segunda ejecución
+      const res = provision.runSetSeller({ seller: '663071879' }, dir, { strictPosix: false, quiet: true });
+      expect(res).toEqual({
+        ok: true,
+        changed: true,
+        id: installId,
+        app: '1932960715884204',
+        seller: '663071879',
+        client_deferred: true,
+      });
+      const again = provision.runSetSeller({ seller: '663071879' }, dir, { strictPosix: false, quiet: true });
+      expect(again.changed).toBe(false);
+      expect(provision.runCheckSeller(dir, { strictPosix: false, quiet: true }).seller).toBe('663071879');
+
+      const adminAfter = JSON.parse(readFileSync(join(dir, 'admin/config'), 'utf8'));
+      expect(adminAfter.marker).toBe('m-fixed');
+      expect(adminAfter.vault_kid).toBe('k1');
+      expect(adminAfter.seller).toBe('663071879');
+
+      // Bloquea si egress ya existe
+      mkdirSync(join(dir, 'egress'));
+      writeFileSync(join(dir, 'egress/config'), JSON.stringify({ ...baseCfg, seller: '663071879', role: 'egress' }));
+      expect(() => provision.runCheckSeller(dir, { strictPosix: false, quiet: true })).toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

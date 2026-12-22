@@ -77,10 +77,10 @@ function Assert-ControlCompositionParity {
   }
   if ($resolvedImg -ceq 'lumaescommercial:2a') {
     if ($hasCandidateContainer) {
-      throw 'Degradacion prohibida: existen contenedores candidatos 3c activos o previos y falta -ExtraComposeFiles con compose.commercial.identity-3c.yaml.'
+      throw 'Degradacion prohibida: existen contenedores candidatos 3c activos o previos y falta -ExtraComposeFiles con compose.commercial.close-3c.yaml.'
     }
     if (-not $AllowLegacy2A) {
-      throw 'Overlay candidato requerido: falta -ExtraComposeFiles con compose.commercial.identity-3c.yaml (usa -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
+      throw 'Overlay candidato requerido: falta -ExtraComposeFiles con compose.commercial.close-3c.yaml (usa -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
     }
   }
 
@@ -122,7 +122,7 @@ try {
     try { $owned = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
     if (!$owned) { throw 'ADMIN_TRANSITION_BUSY' }
     $parity = Assert-ControlCompositionParity
-    if ($parity.Image -cne 'lumaescommercial:3c-close-01') { throw 'Transactional close candidate required' }
+    if ($parity.Image -cne 'lumaescommercial:3c-close-02') { throw 'Transactional close candidate required' }
     if ($Action -eq 'Up') {
       & docker @($composeArgs + @('--profile','prepare','up','-d','--no-deps','--no-recreate','--wait','postgres'))
       if ($LASTEXITCODE) { throw 'PostgreSQL unavailable' }

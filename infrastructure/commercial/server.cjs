@@ -269,7 +269,7 @@ async function start() {
       !process.env.F07_SECRET,
   );
 
-  if (['migrate', 'guard', 'upgrade_v2', 'upgrade_v3', 'open-auth', 'close-auth', 'drain-status', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
+  if (['migrate', 'guard', 'upgrade_v2', 'upgrade_v3', 'open-auth', 'close-auth', 'drain-status', 'update-seller', 'rekey', 'stop', 'backup', 'verify', 'rehydrate'].includes(role)) {
     const b = loadSecrets('admin');
     return require('./admin.cjs')(b, role);
   }

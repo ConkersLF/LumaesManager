@@ -67,7 +67,7 @@ function Assert-BackupCompositionSafety {
       throw 'Degradacion prohibida: el proyecto tiene contenedores candidatos 3c y no puedes ejecutar Backup/Verify/Rehydrate con lumaescommercial:2a.'
     }
     if (-not $AllowLegacy2A) {
-      throw 'Overlay candidato requerido: provision/migrate resolverian a lumaescommercial:2a. Indica -ExtraComposeFiles con compose.commercial.identity-3c.yaml (o -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
+      throw 'Overlay candidato requerido: provision/migrate resolverian a lumaescommercial:2a. Indica -ExtraComposeFiles con compose.commercial.close-3c.yaml (o -AllowLegacy2A unicamente sobre instalaciones heredadas 2A).'
     }
   }
 }
