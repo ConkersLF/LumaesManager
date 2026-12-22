@@ -1,13 +1,20 @@
 # Asistente interactivo de respaldo comercial cifrado (Windows PowerShell 5.1).
 # Delega toda validacion y captura de claves en memoria a commercial-provision.ps1 y commercial-backup.ps1.
 param(
-  [string]$ProjectName = 'lumaescommercial'
+  [string]$ProjectName = 'lumaescommercial',
+  [string[]]$ExtraComposeFiles = @()
 )
 
 $ErrorActionPreference = 'Stop'
 if ($ProjectName -cnotmatch '^[a-z0-9][a-z0-9_-]*$') { throw 'Proyecto Compose invalido.' }
 
 $repo = Split-Path $PSScriptRoot
+if ($ExtraComposeFiles.Count -eq 0) {
+  $defaultClose = Join-Path $repo 'infrastructure\docker\compose.commercial.close-3c.yaml'
+  if (Test-Path -LiteralPath $defaultClose -PathType Leaf) {
+    $ExtraComposeFiles = @($defaultClose)
+  }
+}
 $provScript = Join-Path $PSScriptRoot 'commercial-provision.ps1'
 $ctrlScript = Join-Path $PSScriptRoot 'commercial-control.ps1'
 $bkpScript = Join-Path $PSScriptRoot 'commercial-backup.ps1'
@@ -23,13 +30,25 @@ Write-Host '====================================================================
 Write-Host ''
 Write-Host '[1/4] Verificando estado integro de la instalacion comercial...' -ForegroundColor White
 $runningCount = (@(& docker ps -q --filter "label=com.docker.compose.project=$ProjectName")).Count
-if ($runningCount -le 1) {
-  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $provScript -Action VerifyProvision -ProjectName $ProjectName
+if ($runningCount -gt 1) {
+  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $ctrlScript -Action VerifyClosed -ProjectName $ProjectName -ExtraComposeFiles $ExtraComposeFiles
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Verificacion previa de estado comercial fallo. No se realizaron respaldos ni cambios.'
+  }
+} elseif ($runningCount -eq 1) {
+  $baseFile = Join-Path $repo 'infrastructure\docker\compose.commercial.yaml'
+  $winFile = Join-Path $repo 'infrastructure\docker\compose.commercial.windows.yaml'
+  $cArgs = @('compose', '-p', $ProjectName, '-f', $baseFile, '-f', $winFile)
+  foreach ($f in $ExtraComposeFiles) { if (-not [string]::IsNullOrWhiteSpace($f)) { $cArgs += @('-f', $f) } }
+  $drainOut = '{}' | & docker @($cArgs + @('run', '--no-deps', '--rm', '-T', 'migrate', 'drain-status'))
+  if ($LASTEXITCODE -ne 0 -or ($drainOut -join '') -notmatch '"mode"\s*:\s*"PREPARACION"') {
+    throw 'Verificacion previa de estado comercial en PostgreSQL fallo. No se realizaron respaldos ni cambios.'
+  }
 } else {
-  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $ctrlScript -Action VerifyClosed -ProjectName $ProjectName
-}
-if ($LASTEXITCODE -ne 0) {
-  throw 'Verificacion previa de estado comercial fallo. No se realizaron respaldos ni cambios.'
+  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $provScript -Action VerifyProvision -ProjectName $ProjectName -ExtraComposeFiles $ExtraComposeFiles
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Verificacion previa de estado comercial fallo. No se realizaron respaldos ni cambios.'
+  }
 }
 
 Write-Host ''
@@ -92,7 +111,7 @@ if ($choice -eq '1') {
   Write-Host '  2. NO tomes captura de pantalla ni guardes un .txt junto al respaldo.'
   Write-Host '----------------------------------------------------------------------------' -ForegroundColor Yellow
   Write-Host ''
-  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bkpScript -Action GenerateKey -ProjectName $ProjectName
+  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bkpScript -Action GenerateKey -ProjectName $ProjectName -ExtraComposeFiles $ExtraComposeFiles
   if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar la clave de recuperacion.' }
   Write-Host ''
   [void](Read-Host 'Cuando hayas guardado la clave aparte, presiona Enter para limpiar la pantalla y respaldar')
@@ -106,7 +125,7 @@ Write-Host '      (clic derecho o Ctrl+V) y presiona Enter. Es normal que no se 
 Write-Host '============================================================================' -ForegroundColor Cyan
 Write-Host ''
 
-& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bkpScript -Action Backup -DestinationPath $destFile -ProjectName $ProjectName
+& powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bkpScript -Action Backup -DestinationPath $destFile -ProjectName $ProjectName -ExtraComposeFiles $ExtraComposeFiles
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo generar el archivo de respaldo.' }
 
 while ($true) {
@@ -116,7 +135,7 @@ while ($true) {
   Write-Host '      Pega nuevamente la misma clave de 43 caracteres (sin eco) y Enter.'
   Write-Host '============================================================================' -ForegroundColor Cyan
   Write-Host ''
-  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bkpScript -Action Verify -DestinationPath $destFile -ProjectName $ProjectName
+  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $bkpScript -Action Verify -DestinationPath $destFile -ProjectName $ProjectName -ExtraComposeFiles $ExtraComposeFiles
   if ($LASTEXITCODE -eq 0) { break }
 
   Write-Host ''
