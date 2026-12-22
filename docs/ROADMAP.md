@@ -1,5 +1,9 @@
 # Roadmap y puertas de fase
 
+## `F10.2B.3B.4` · Identidad comercial validada en cuarentena (`663071879`, `held=1`) · 2026-12-22
+
+- Promovida `lumaescommercial:3c-close-03` con [`compose.commercial.attested-3b4.review.yaml`](../infrastructure/docker/compose.commercial.attested-3b4.review.yaml) bajo autorización expresa: `POST /oauth/token` HTTP `200` (`417 ms`) + `GET /users/me` HTTP `200` (`141 ms`) → custodia cifrada restringida **`held`** (`identity_id=663071879`, **`capabilities=[]`**), verificada con `scope-review.cjs --held` y cerrada con `CloseAuthWindow` **`CLOSED_AND_RECONCILED`** (`rc=0`) → `EgressDown` → `VerifyClosed`. El adaptador operativo (`F10.2B.4`) y `F13.3` permanecen bloqueados a la espera de definición explícita de capacidades permitidas sobre los `13` scopes reales.
+
 ## `F10.2B.3B.4` diagnosticada y allowlist exacta `attested-3b4` preparada · 2026-12-22
 
 - Completado el tercer intento controlado (`F10.2B.3B.4`) con cierre fail-closed limpio (`CLOSED_AND_RECONCILED`, `0` `/users/me`, `0` tokens) y descifrado literal de los `13` scopes reales de Mercado Libre ([`resumen.md`](auditoria/f10-2b-3b-4-tercer-intento-oauth/resumen.md)). Preparada y validada sin promoción comercial la política de lista cerrada **`attested-3b4`** (`lumaescommercial:3c-close-03`, `sha256:d1c3536d...`, `capabilities=[]`). Sigue vigente **`NO-GO COMERCIAL`** hasta confirmar revocación externa en Mercado Libre y autorizar la promoción y el 4to intento controlado.

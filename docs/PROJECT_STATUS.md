@@ -1,5 +1,11 @@
 # Memoria operativa · 2026-11-28
 
+## Identidad real validada en cuarentena (`663071879`, `held=1`, `PREPARACION`) · 2026-12-22
+
+- **Decisiones vigentes:** **Identidad del vendedor `VALIDADA EN PRODUCCIÓN` (`663071879`)** · **Custodia cifrada `HELD RESTRINGIDA (capabilities=[])`** · **Entorno en `PREPARACION` / sin conexión comercial operativa activa** (`F10.2B.4` y `F13.3` siguen pausadas sin habilitar rutas operativas ni `refresh_token`).
+- **Evidencia real verificada:** ventana `8fe90f31-8d43-462e-8769-c5ee217f8e6d` en `lumaescommercial:3c-close-03` (`attested-3b4`): `POST /oauth/token` HTTP `200` (`417 ms`) → `GET /users/me` HTTP `200` (`141 ms`) → `status='held'` (`kid='k1'`, `scope='IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED'`), acreditado con `scope-review.cjs --held` (`capabilities=[]`, `identityVerified=true`, `***1879`, `13/13` scopes empíricos) → `CloseAuthWindow` **`CLOSED_AND_RECONCILED`** (`heldFlows=1`, `rc=0`) → `EgressDown` (`rc=0`) → `VerifyClosed` (`7/7` contenedores, `0` puertos host).
+- **Pendiente inmediato:** respaldo `.box` privado post-`held` (`held=1`) separado externamente de la llave, commit local documental y autorización posterior para evaluar mapeo de capacidades (`F10.2B.4`).
+
 ## `F10.2B.3B.4` diagnosticada y allowlist exacta `attested-3b4` preparada · 2026-12-22
 
 - **Decisiones vigentes:** **Diagnóstico real `COMPLETADO`** · **Actualización `attested-3b4` `PREPARADA EN CÓDIGO E IMAGEN (:3c-close-03)`** · **Autorización comercial `NO-GO COMERCIAL`** (`lumaescommercial` sigue en `:3c-close-02`, `PREPARACION`, `7/7` contenedores, `0` puertos host, `egress` detenido).

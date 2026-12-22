@@ -36,3 +36,9 @@ El diagnóstico cifrado del flujo rechazado (`vkAd6QftKRwHTlpy7eEJZJpmxMH0JZRIFE
 
 1. Confirmar la **revocación manual en Mercado Libre** (*Mi perfil → Seguridad / Aplicaciones conectadas → Lumaes Manager*), dado que `POST /oauth/token` respondió HTTP `200` externamente antes del rechazo local.
 2. Autorizar expresamente la promoción de **`lumaescommercial:3c-close-03`** (`Up`) y una nueva ventana `OpenAuthWindow` con `-ExtraComposeFiles @($close3c, $attested3b4)`.
+
+## 5. Ejecución autorizada del 4to intento acotado (`lumaescommercial:3c-close-03` + `attested-3b4`) y validación de identidad
+
+- **Promoción y ventana:** `Up` → `VerifyClosed` → `EgressUp` → `OpenAuthWindow` (`900 s`, `window_id=8fe90f31-8d43-462e-8769-c5ee217f8e6d`, simetría mTLS `policyMode=attested-3b4`).
+- **Resultado real:** `POST /oauth/token` HTTP `200` (`417 ms` `egress_mediator`, `462 ms` `oauth_internal`) → `GET /users/me` HTTP `200` (`141 ms` `egress_mediator`, `145 ms` `oauth_internal`) → identidad verificada **`663071879`**, custodia cifrada en PostgreSQL (`status='held'`, `kid='k1'`, `scope='IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED'`, **`capabilities=[]`**).
+- **Auditoría y cierre:** `CloseAuthWindow` → **`CLOSED_AND_RECONCILED`** (`heldFlows=1`, `result='HELD'`, `rc=0`) → `EgressDown` (`rc=0`) → `VerifyClosed` (`7/7` contenedores en `PREPARACION`, `0` puertos host); `scope-review.cjs --held` acreditó `held_restricted` (`identityVerified=true`, `identityTail='***1879'`, `13/13` scopes empíricos). Pendiente únicamente generar/resguardar respaldo `.box` privado con `held=1` y evaluación posterior de `F10.2B.4` (`NO-GO` operativo vigente).

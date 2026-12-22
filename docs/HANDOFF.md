@@ -1,5 +1,13 @@
 # Transferencia al siguiente agente
 
+## Identidad del vendedor validada (`663071879`, `held=1`) en cuarentena segura · 2026-12-22
+
+- **Estado efectivo actual (`lumaescommercial`):** `lumaescommercial:3c-close-03` en **`PREPARACION`**, `7/7` contenedores saludables (`egress` pausado con `EgressDown`, `0` puertos host, `11/11` volúmenes), `drain-status` **`CLOSED_AND_RECONCILED`** (`heldFlows=1`, `inFlightExchanging=0`, `uncertainFlows=0`).
+- **Custodia verificada (`scope-review.cjs --held`):** `flows.state='veNGHP8heyog...'`, `identity_id='663071879'`, `status='held'`, `scope='IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED'`, `capabilities=[]` (bloqueado todo uso operativo y `refresh_token`, `restricted-rekey-disabled`), validada tras `POST /oauth/token` HTTP `200` (`417 ms`) y `GET /users/me` HTTP `200` (`141 ms`).
+- **Siguiente paso:**
+  1. Generar y copiar externamente por separado el respaldo `.box` privado con `held=1` (`commercial-backup.ps1 -Action Backup ...`).
+  2. Mantener entorno en `PREPARACION` hasta definir y autorizar la fase siguiente (`F10.2B.4`: autorización granular de capacidades operativas acotadas sobre los `13` scopes reales ya acreditados).
+
 ## `F10.2B.3B.4` completada en diagnóstico y `attested-3b4` lista para revisión/promoción · 2026-12-22
 
 - **Estado comercial actual (`lumaescommercial`):** sigue en **`PREPARACION`**, **`NO-GO COMERCIAL`**, ejecutando `lumaescommercial:3c-close-02` (`7/7` contenedores saludables, `egress` detenido vía `EgressDown`, `0` puertos host, `flows` con el registro `rejected`/`scope_unexpected` de `F10.2B.3B.4`, `0` tokens almacenados). Respaldo vigente post-intento: `D:\RespaldosLumaes\lumaescommercial-prep-20261222-post-f10-2b-3b-4.box`.

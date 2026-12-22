@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## Identidad real validada en cuarentena (`seller=663071879`, `held=1`, `capabilities=[]`) · 2026-12-22
+
+- Completado con autorización expresa del propietario el 4to intento acotado sobre **`lumaescommercial:3c-close-03`** con [`compose.commercial.attested-3b4.review.yaml`](infrastructure/docker/compose.commercial.attested-3b4.review.yaml) (`LUMAES_IDENTITY_REVIEW=attested-3b4`), manteniendo **`PREPARACION`**, `capabilities=[]` y **sin conexión comercial operativa activa**:
+  - **Intercambio y validación real:** ventana `8fe90f31-8d43-462e-8769-c5ee217f8e6d` (`token_calls=1`, `me_calls=1`): `POST /oauth/token` HTTP `200` (`417 ms` `egress_mediator` / `462 ms` `oauth_internal`) y `GET /users/me` HTTP `200` (`141 ms` `egress_mediator` / `145 ms` `oauth_internal`), validando identidad **`663071879`** y guardando custodia cifrada restringida (`status='held'`, `scope='IDENTITY_VALIDATED_SCOPE_REVIEW_REQUIRED'`, `kid='k1'`).
+  - **Verificación local (`scope-review.cjs --held`) y cierre seguro:** acreditado `held_restricted` (`capabilities=[]`, `identityVerified=true`, `identityTail='***1879'`, inventario `13/13` scopes); ejecutados **`CloseAuthWindow`** → **`CLOSED_AND_RECONCILED`** (`heldFlows=1`, `result='HELD'`, `rc=0`) → **`EgressDown`** (`rc=0`) → **`VerifyClosed`** (`7/7` contenedores saludables en `lumaescommercial:3c-close-03`, `0` puertos host, `drain-status rc=0`). Pendiente únicamente generar/resguardar respaldo `.box` con `held=1` y revisión posterior para habilitar capacidades operativas (`F10.2B.4`).
+
 ## `F10.2B.3B.4` (3er intento controlado) y allowlist empírica exacta `attested-3b4` preparada · 2026-12-22
 
 - Ejecutado bajo autorización del propietario el tercer intento controlado (`F10.2B.3B.4`) y diagnosticado el conjunto literal completo devuelto por Mercado Libre (`app=1932960715884204`, `seller=663071879`), preparando la actualización acotada en código sin desplegar todavía sobre `lumaescommercial` (**`NO-GO COMERCIAL`**):
